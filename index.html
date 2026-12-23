@@ -4570,63 +4570,155 @@ NOTIFY pgrst, 'reload schema';
       }
 
       function typeFromLabel(v) {
-        const t = String(v || '').toLowerCase();
-        if (/true[\s_\/-]*(or[\s_-]*)?false|^tf|tf_?(questions?|list)$|boolean|সত্য.{0,6}মিথ্যা|ঠিক.{0,6}ভুল/.test(t)) return 'true_false';
-        if (/mcq|multiple|single[\s_-]*choice|বহু\s*নির্বাচন/.test(t)) return 'mcq';
-        if (/broad|essay|descriptive|written|subjective|long|short|paragraph|লিখিত|রচনা|সংক্ষিপ্ত|বড়/.test(t)) return 'broad';
-        return '';
+        const t = String(v || '').toLowerCase().replace(/[\s-]+/g, '_').trim();
+        if (!t) return '';
+        const isTf = /(?:^|_)(?:true[\s\/_-]*(?:or[\s_-]*)?false|t[\s\/_]?f|tf|tf_questions?|tf_list|boolean)(?:$|_)|ট্রু|সত্য.{0,10}মিথ্যা|ঠিক.{0,10}ভুল/.test(t);
+        const isBroad = /(?:^|_)(?:sa|la|saq|laq|cq|sq|lq|broad|broad_question|broad_questions|essay|descriptive|written|subjective|long_answer|short_answer)(?:$|_)|লিখিত|রচনাধর্মী|বর্ণনামূলক|সংক্ষিপ্ত[\s_]*প্রশ্ন|বড়[\s_]*প্রশ্ন|বিস্তৃত[\s_]*প্রশ্ন/.test(t);
+        const isMcq = /(?:^|_)(?:mcq|mcqs|multiple_choice|single_choice|objective)(?:$|_)|বহু[\s_]*নির্বাচন|বহুনির্বাচন/.test(t);
+        const hits = [isTf ? 'true_false' : '', isBroad ? 'broad' : '', isMcq ? 'mcq' : ''].filter(Boolean);
+        return hits.length === 1 ? hits[0] : '';
+      }
+
+      function detectQuestionType(questionElement) {
+        if (!questionElement) return 'unknown';
+        const explicit = typeFromLabel(
+          questionElement.getAttribute('data-question-type') ||
+          questionElement.getAttribute('data-type') ||
+          questionElement.getAttribute('type') ||
+          Array.from(questionElement.classList || []).join(' ')
+        );
+        const optEls = Array.from(questionElement.querySelectorAll(
+          'input[type="radio"],input[type="checkbox"],label,li,.option,.opt,.option-item,.opt-item,.choice,.choice-item,.mcq-option,.answer-option,.option-btn,[data-option],[data-choice],[role="radio"]'
+        ));
+        const tfPair = optEls.map((x) => String(x.textContent || '').trim().toLowerCase());
+        if (tfPair.some((x) => /^(true|সত্য|হ্যাঁ|ঠিক|yes)$/.test(x)) &&
+            tfPair.some((x) => /^(false|মিথ্যা|না|ভুল|no)$/.test(x))) return 'true_false';
+        if (explicit) return explicit;
+        const text = String(questionElement.innerText || questionElement.textContent || '').toLowerCase();
+        if (/\b(true\s*\/\s*false|true\s+or\s+false)\b|সত্য\s*\/\s*মিথ্যা|সত্য\s+অথবা\s+মিথ্যা/.test(text)) return 'true_false';
+        // অপশন থাকলে .model-answer বা textarea দেখেও সেটিকে broad করা হবে না
+        if (optEls.length >= 2) return 'mcq';
+        if (questionElement.querySelector('textarea,[contenteditable="true"],.written-answer,.model-answer,.expected-answer,[data-expected-answer]')) return 'broad';
+        return 'unknown';
+      }
+
+      function oeSplitInline(t) {
+        for (const set of [['A','B','C','D'], ['a','b','c','d'], ['ক','খ','গ','ঘ']]) {
+          const part = set
+            .map((c) => '(?:\\(' + c + '\\)|(?<![\\p{L}\\p{M}\\p{N}])' + c + '[).:\\-])\\s*([\\s\\S]{1,300}?)')
+            .join('\\s+');
+          const m = String(t || '').match(new RegExp('^([\\s\\S]+?)\\s*' + part + '\\s*$', 'u'));
+          if (m) {
+            const opts = m.slice(2).map((x) => x.replace(/[,;|]\s*$/, '').trim());
+            // সৃজনশীল প্রশ্নের ক/খ/গ/ঘ উপ-প্রশ্নকে অপশন ধরা হবে না
+            const isSubQuestion = opts.some((o) => /[?？]|লেখ|লিখ|ব্যাখ্যা|বর্ণনা|বিশ্লেষণ|আলোচনা|মূল্যায়ন|কাকে বলে|নির্ণয় কর|explain|describe|write|discuss/i.test(o));
+            if (opts.every((o) => o.length > 0) && !isSubQuestion) return { q: m[1].trim(), o: opts };
+          }
+        }
+        return null;
       }
 
       function normalizeRawMcq(raw, idx, forceZeroBased = null) {
         if (!raw || typeof raw !== 'object') return null;
-        const qText = stripTags(raw.question_text ?? raw.question ?? raw.q ?? raw.text ?? raw.prompt ?? raw.title ?? raw.ques ?? raw['প্রশ্ন'] ?? '');
+        let qText = stripTags(raw.question_text ?? raw.questionText ?? raw.question ?? raw.q ?? raw.text ?? raw.prompt ?? raw.title ?? raw.ques ?? raw['প্রশ্ন'] ?? '');
         if (!qText) return null;
-        const arr = raw.options || raw.choices || raw.answers || raw.opts;
+
+        let arr = raw.options ?? raw.choices ?? raw.answers ?? raw.opts ?? raw.o ?? raw['অপশন'] ?? raw['বিকল্প'];
+        if (typeof arr === 'string') {
+          const trimmed = arr.trim();
+          if (/^[\[{]/.test(trimmed)) {
+            try { arr = JSON.parse(trimmed); } catch {}
+          } else if (trimmed.includes('|')) {
+            arr = trimmed.split('|').map((x) => x.trim()).filter(Boolean);
+          } else if (trimmed.includes('\n')) {
+            arr = trimmed.split(/\r?\n/)
+              .map((x) => x.replace(/^\s*(?:\([A-Da-dক-ঘ]\)|[A-Da-dক-ঘ][).:-])\s*/, '').trim())
+              .filter(Boolean);
+          }
+        }
+
+        // সংখ্যা 0 যেন ফাঁকা না হয়ে যায়
+        const col = (...keys) => {
+          const hit = keys.map((k) => raw[k]).find((v) => v !== undefined && v !== null && String(v).trim() !== '');
+          return hit !== undefined ? stripTags(String(hit)) : '';
+        };
+        const hasSingleLetterCols = (raw.b !== undefined && raw.b !== null) || (raw.B !== undefined && raw.B !== null);
+        const fromCols = [['a','A','ক',1],['b','B','খ',2],['c','C','গ',3],['d','D','ঘ',4]].map(([l,U,bn,n]) =>
+          col('option_' + l, 'option' + U, 'opt' + U, 'opt_' + l,
+              'choice_' + l, 'choice' + U, 'choice_' + n, 'choice' + n,
+              'option_' + n, 'option' + n, 'opt_' + n, 'opt' + n, 'op' + n, 'o' + n,
+              'ans_' + l, 'ans' + U, bn, ...(hasSingleLetterCols ? [l, U] : [])));
+
         let vals = [];
-        if (Array.isArray(arr)) vals = arr.map(it => stripTags(typeof it === 'object' && it !== null ? (it.text ?? it.label ?? it.value ?? '') : it));
-        else vals = [
-          stripTags(raw.option_a ?? raw.optA ?? raw.a ?? raw.A ?? raw['ক'] ?? ''),
-          stripTags(raw.option_b ?? raw.optB ?? raw.b ?? raw.B ?? raw['খ'] ?? ''),
-          stripTags(raw.option_c ?? raw.optC ?? raw.c ?? raw.C ?? raw['গ'] ?? ''),
-          stripTags(raw.option_d ?? raw.optD ?? raw.d ?? raw.D ?? raw['ঘ'] ?? '')
-        ];
-        const trueFalsePair = vals.length >= 2 && /^(true|সত্য|হ্যাঁ|ঠিক|yes)$/i.test(String(vals[0]).trim()) && /^(false|মিথ্যা|না|ভুল|no)$/i.test(String(vals[1]).trim()) && !vals[2] && !vals[3];
-        const ansValue = raw.correct_option ?? raw.correctOption ?? raw.correct ?? raw.answer ?? raw.ans ?? raw.correctAnswer ?? raw.rightAnswer;
+        if (Array.isArray(arr) && arr.length) {
+          vals = arr.map((it) => stripTags(typeof it === 'object' && it !== null ? (it.text ?? it.label ?? it.value ?? it.option ?? '') : it));
+        } else if (arr && typeof arr === 'object' && !Array.isArray(arr)) {
+          vals = [['a','A','ক','1'],['b','B','খ','2'],['c','C','গ','3'],['d','D','ঘ','4']].map(([l,U,bn,n]) =>
+            stripTags(arr[l] ?? arr[U] ?? arr['option_' + l] ?? arr['option' + U] ?? arr['opt' + U] ?? arr[bn] ?? arr[n] ?? ''));
+        }
+        if (vals.filter((v) => String(v).trim() !== '').length === 0) vals = fromCols;
+
+        if (vals.filter((v) => String(v).trim() !== '').length < 2 && typeFromLabel(raw.question_type || raw.type || raw._hint) !== 'broad') {
+          const sp = oeSplitInline(qText);
+          if (sp) { qText = sp.q; vals = sp.o; }
+        }
+
+        const flagAt = Array.isArray(arr) ? arr.findIndex((o) => o && (o.correct === true || o.isCorrect === true)) : -1;
+        const extraAns = flagAt >= 0 ? ['A','B','C','D'][flagAt] : (Array.isArray(raw.o) ? raw.a : undefined);
+        const ansValue = raw.correct_option ?? raw.correctOption ?? raw.correct ?? raw.answer ?? raw.ans ?? raw.correctAnswer ?? raw.rightAnswer ?? raw.correctIndex ?? raw.answerIndex ?? raw.key ?? extraAns;
+
+        const trueFalsePair = vals.length >= 2 &&
+          /^(true|সত্য|হ্যাঁ|ঠিক|yes)$/i.test(String(vals[0] ?? '').trim()) &&
+          /^(false|মিথ্যা|না|ভুল|no)$/i.test(String(vals[1] ?? '').trim()) &&
+          !String(vals[2] ?? '').trim() && !String(vals[3] ?? '').trim();
+
         const tfAnswer = typeof ansValue === 'boolean' || /^(true|false|সত্য|মিথ্যা|ঠিক|ভুল)$/i.test(String(ansValue ?? '').trim());
-        const filled = vals.filter(Boolean).length;
+        const isMcqAnsKey = (typeof ansValue === 'number' && ansValue >= 0 && ansValue <= 4) ||
+          (typeof ansValue === 'string' && /^(?:[A-Da-dক-ঘ]|[0-4]|option\s*[A-D])$/i.test(ansValue.trim()));
+        const filled = vals.filter((v) => String(v).trim() !== '').length;
+        const hasRealMcqOpts = filled >= 2 && !trueFalsePair;
         const declared = typeFromLabel(raw.question_type ?? raw.questionType ?? raw.type ?? raw.kind);
-        const hint = declared || raw._hint || '';
+        const rawHint = raw._hint || '';
+        const sectionHint = typeFromLabel(rawHint) || (['mcq','true_false','broad'].includes(rawHint) ? rawHint : '');
+
         let type;
         if (trueFalsePair) type = 'true_false';
-        else if (filled >= 3) type = 'mcq';
-        else if (hint === 'true_false') type = 'true_false';
-        else if (hint === 'broad' && !filled) type = 'broad';
-        else if (filled) type = 'mcq';
-        else type = tfAnswer ? 'true_false' : 'broad';
-        const oa = vals[0] || '', ob = vals[1] || '', oc = vals[2] || '', od = vals[3] || '';
+        else if (hasRealMcqOpts) type = 'mcq';
+        else if (declared === 'true_false' || tfAnswer) type = 'true_false';
+        else if (declared) type = declared;
+        else if (sectionHint) type = sectionHint;
+        else if (isMcqAnsKey) type = 'mcq'; // A/B/C/D উত্তর থাকলে কখনোই broad হবে না
+        else type = 'broad';
+
+        const oa = vals[0] ?? '', ob = vals[1] ?? '', oc = vals[2] ?? '', od = vals[3] ?? '';
         const opts = [oa, ob, oc, od];
-        const rawAns = raw.correct_option ?? raw.correctOption ?? raw.correct ?? raw.answer ?? raw.ans ?? raw.correctAnswer ?? raw.rightAnswer ?? raw.correctIndex ?? raw.answerIndex ?? raw.key;
         let ans = '';
         if (type === 'true_false') {
-          const av = String(rawAns ?? '').trim().toLowerCase();
+          const av = String(ansValue ?? '').trim().toLowerCase();
           if (/^(true|t|সত্য|ঠিক|হ্যাঁ|yes|a|ক|0)$/.test(av)) ans = 'TRUE';
           else if (/^(false|f|মিথ্যা|ভুল|না|no|b|খ|1)$/.test(av)) ans = 'FALSE';
-          else if (typeof rawAns === 'number') ans = rawAns === 0 ? 'TRUE' : rawAns === 1 ? 'FALSE' : '';
-        } else if (typeof rawAns === 'number' || (typeof rawAns === 'string' && /^[0-4]$/.test(rawAns.trim()))) {
-          const n = Number(rawAns);
-          if (forceZeroBased === true && n >= 0 && n <= 3) ans = ['A', 'B', 'C', 'D'][n];
-          else if (forceZeroBased === false && n >= 1 && n <= 4) ans = ['A', 'B', 'C', 'D'][n - 1];
-          else if (n >= 0 && n <= 3) ans = ['A', 'B', 'C', 'D'][n];
+        } else if (typeof ansValue === 'number' || (typeof ansValue === 'string' && /^[0-4]$/.test(ansValue.trim()))) {
+          const n = Number(ansValue);
+          if (forceZeroBased === true && n >= 0 && n <= 3) ans = ['A','B','C','D'][n];
+          else if (forceZeroBased === false && n >= 1 && n <= 4) ans = ['A','B','C','D'][n - 1];
+          else if (n >= 0 && n <= 3) ans = ['A','B','C','D'][n];
           else if (n === 4) ans = 'D';
-        } else ans = normLetter(rawAns, opts);
+        } else {
+          ans = normLetter(ansValue, opts);
+        }
+
         let expected = stripTags(raw.expected_answer ?? raw.model_answer ?? raw.sample_answer ?? raw.written_answer ?? raw.broad_answer ?? raw.reference_answer ?? raw.acceptable_answers ?? '');
-        if (type === 'broad' && !expected && typeof ansValue === 'string') expected = stripTags(ansValue);
+        if (type === 'broad' && !expected && typeof ansValue === 'string' && !isMcqAnsKey) expected = stripTags(ansValue);
+
         return {
           _id: `imp_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-          include: true, question_type: type, question_text: qText,
+          include: true,
+          question_type: type,
+          question_text: qText,
           option_a: type === 'true_false' ? 'সত্য' : oa,
           option_b: type === 'true_false' ? 'মিথ্যা' : ob,
-          option_c: type === 'true_false' ? '' : oc, option_d: type === 'true_false' ? '' : od,
+          option_c: type === 'true_false' ? '' : oc,
+          option_d: type === 'true_false' ? '' : od,
           correct_option: type === 'true_false' ? ans : (['A','B','C','D'].includes(ans) ? ans : ''),
           correct_tf: type === 'true_false' ? ans : '',
           expected_answer: expected,
@@ -4716,10 +4808,26 @@ NOTIFY pgrst, 'reload schema';
             out += c; i++;
           }
         }
-        out = out
-          .replace(/\bundefined\b/g, 'null')
-          .replace(/([{,]\s*)([a-zA-Z_$][a-zA-Z0-9_$]*)\s*:/g, '$1"$2":')
-          .replace(/,\s*([}\]])/g, '$1');
+        let fixed = '', k = 0;
+        while (k < out.length) {
+          if (out[k] === '"') {
+            fixed += out[k++];
+            while (k < out.length) {
+              if (out[k] === '\\') { fixed += out[k] + (out[k + 1] || ''); k += 2; continue; }
+              fixed += out[k];
+              if (out[k++] === '"') break;
+            }
+            continue;
+          }
+          if (out[k] === '{' || out[k] === ',') {
+            fixed += out[k++];
+            const mKey = out.slice(k).match(/^(\s*)([\p{L}_$][\p{L}\p{M}\p{N}_$]*)(\s*:)/u);
+            if (mKey) { fixed += mKey[1] + '"' + mKey[2] + '"' + mKey[3]; k += mKey[0].length; }
+            continue;
+          }
+          fixed += out[k++];
+        }
+        out = fixed.replace(/\bundefined\b/g, 'null').replace(/,\s*([}\]])/g, '$1');
         try {
           const parsed = JSON.parse(out);
           return Array.isArray(parsed) ? parsed : null;
@@ -4730,8 +4838,14 @@ NOTIFY pgrst, 'reload schema';
       function parseHtmlStage1(html) {
         const found = [];
         const doc = new DOMParser().parseFromString(html, 'text/html');
-        const isQ = (o) => o.question_text || o.question || o.q || o.prompt || o.ques || o['প্রশ্ন'] ||
-          ((o.text || o.title) && (o.options || o.choices || o.option_a || o.answer !== undefined || o.correct !== undefined || typeFromLabel(o.type)));
+        const isQ = (o) =>
+          o.question_text || o.questionText || o.question || o.q || o.prompt || o.ques || o['প্রশ্ন'] ||
+          ((o.text || o.title) && (
+            o.options || o.choices || o.opts || o.option_a || o.optionA || o.optA || o.opt_a ||
+            o.option_1 || o.option1 || o.choice_a || o.answer !== undefined || o.ans !== undefined ||
+            o.correct !== undefined || o.correct_option !== undefined || o.correctOption !== undefined ||
+            typeFromLabel(o.type)
+          ));
         const collect = (node, hint) => {
           if (Array.isArray(node)) {
             const own = [];
@@ -4763,17 +4877,41 @@ NOTIFY pgrst, 'reload schema';
       // Stage 2: Inert DOM Structure Extraction
       function parseHtmlStage2(html) {
         const doc = new DOMParser().parseFromString(html, 'text/html');
-        const sel = '.question,.quiz-item,.mcq,.q-card,.question-card,.question-box,fieldset,article,[data-question],[data-correct],[data-answer],[data-type]';
-        const all = Array.from(doc.querySelectorAll(sel));
+        const sel = '.question,.quiz-item,.mcq,.q-card,.question-card,.question-box,.question-block,.question-item,fieldset,article,[data-question],[data-correct],[data-answer],[data-type]';
+        const isOptLike = (el) => el.matches('label,li,button,span,.option,.opt,.option-item,.opt-item,.choice,.choice-item,.mcq-option,.answer-option,.option-btn,[data-option],[data-choice],[role="radio"]');
+        const isQCard = (el) => el.matches('.question,.quiz-item,.mcq,.q-card,.question-card,.question-box,.question-block,.question-item,fieldset,article,[data-question],[data-question-type],[data-type]');
+        const all = Array.from(doc.querySelectorAll(sel)).filter((el) => {
+          const insideOther = el.parentElement && el.parentElement.closest(sel);
+          if (!insideOther) return true;
+          return isQCard(el) && !isOptLike(el);
+        });
         const leaves = all.filter((el) => !all.some((o) => o !== el && el.contains(o)));
         const items = [];
         const heads = Array.from(doc.querySelectorAll('h1,h2,h3,h4,.section-title')).filter((h) => !leaves.some((l) => l.contains(h)));
         leaves.forEach((el, idx) => {
           const head = heads.filter((h) => h.compareDocumentPosition(el) & 4).pop();
           const qEl = el.querySelector('.question-text,.q-text,legend,h3,h4,p,[data-question-text]');
-          const qText = (qEl ? qEl.textContent : el.getAttribute('data-question') || el.childNodes[0]?.textContent || '').replace(/^\s*(?:Q?\d+|[০-৯]+|প্রশ্ন\s*[০-৯\d]+)[.)\s:]*/i, '').trim();
+          const qText = (qEl ? qEl.textContent : el.getAttribute('data-question') || el.childNodes[0]?.textContent.trim() || el.firstElementChild?.textContent || '').replace(/^\s*(?:Q\.?\s*\d+|[০-৯]+|\d+|প্রশ্ন\s*[০-৯\d]+)[.):\s-]*/i, '').trim();
           if (!qText) return;
-          const optEls = Array.from(el.querySelectorAll('label,li,.option,.opt,.choice,[data-option]'));
+          const optsIn = (box) => {
+            const inner = (list) => list.filter((o) => o.textContent.trim() && !list.some((x) => x !== o && o.contains(x)));
+            let a = inner(Array.from(box.querySelectorAll('label,li,.option,.opt,.option-item,.opt-item,.choice,.choice-item,.mcq-option,.answer-option,.option-btn,[data-option],[data-choice],[role="radio"]')));
+            if (a.length < 2) a = inner(Array.from(box.querySelectorAll('p,div,span,td')).filter((o) => /^\s*(?:\([A-Da-dক-ঘ]\)|[A-Da-dক-ঘ][).:-])\s*\S/.test(o.textContent)));
+            if (a.length < 2) { const w = box.querySelector('.options,.choices,.opts'); if (w) a = Array.from(w.children); }
+            if (a.length < 2) a = Array.from(box.querySelectorAll('button')).filter((o) => !/^(?:submit|check\s*answer|show\s*answer|next|prev|previous|জমা\s*দিন|সাবমিট|পরবর্তী|উত্তর\s*দেখুন|উত্তর\s*যাচাই)$/i.test(o.textContent.trim()));
+            return a;
+          };
+          let optEls = optsIn(el);
+          if (optEls.length < 2 && detectQuestionType(el) !== 'broad') {
+            for (let p = el.parentElement; p && p !== doc.body && !leaves.some(l => l !== el && p.contains(l)); p = p.parentElement) {
+              if (optsIn(p).length >= 2) { optEls = optsIn(p); break; }
+            }
+            if (optEls.length < 2) {
+              const w = doc.createElement('div');
+              for (let n = el.nextElementSibling; n && !/^H[1-6]$/.test(n.tagName) && !leaves.some(l => n === l || n.contains(l)); n = n.nextElementSibling) w.appendChild(n.cloneNode(true));
+              optEls = optsIn(w);
+            }
+          }
           const opts = optEls.slice(0, 4).map(o => o.textContent.replace(/^\s*(?:\([A-Da-dক-ঘ]\)|[A-Da-dক-ঘ][.):])\s*/, '').replace(/[✓✅]\s*|\s*\(সঠিক\)|\s*\(Correct\)/ig,'').trim());
           let ans = el.getAttribute('data-correct') || el.getAttribute('data-answer') || '';
           if (!ans) optEls.slice(0, 4).forEach((o, oi) => {
@@ -4784,10 +4922,13 @@ NOTIFY pgrst, 'reload schema';
             const m = (el.textContent || '').match(/(?:সঠিক\s*উত্তর|উত্তর|Correct\s*Answer|Answer|Ans)\s*[:\-]\s*(.+)/i);
             if (m) ans = m[1].trim().split(/\s/)[0];
           }
-          const type = el.getAttribute('data-type') || el.getAttribute('data-question-type') || '';
-          const expectedEl = el.querySelector('.model-answer,.expected-answer,[data-expected-answer]');
+          const type = el.getAttribute('data-question-type') || el.getAttribute('data-type') || '';
+          const expectedEl = el.querySelector('.model-answer,.expected-answer,[data-expected-answer],.written-answer');
           const expected = expectedEl?.textContent || expectedEl?.getAttribute('data-expected-answer') || '';
-          const item = normalizeRawMcq({ question_text:qText, options:opts, correct_option:ans, question_type:type, expected_answer:expected, _hint: typeFromLabel(head && head.textContent) }, idx);
+          const detected = detectQuestionType(el);
+          const semanticType = detected === 'unknown' ? '' : detected;
+          const sectionHint = typeFromLabel(head && head.textContent);
+          const item = normalizeRawMcq({ marks: el.getAttribute('data-marks') || undefined, question_text:qText, options:opts, correct_option:ans, question_type:type, expected_answer:expected, _hint: typeFromLabel(type) || semanticType || Array.from(el.classList).map(typeFromLabel).find(Boolean) || sectionHint }, idx);
           if (item) items.push(item);
         });
         return items;
@@ -4796,16 +4937,23 @@ NOTIFY pgrst, 'reload schema';
       // Stage 3: Text / Regex Fallback
       function parseHtmlStage3(html) {
         const flat = html.replace(/<(script|style|template|head)\b[\s\S]*?<\/\1>/gi, '')
-          .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr|label|section|h[1-6])>/gi, '\n');
+          .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr|td|th|label|section|h[1-6])>/gi, '\n');
+        const splitInlineLine = (l) => {
+          const hasAbc = /(?:^|\s)\(?A\)?[).:-]\s*\S[\s\S]*\s\(?B\)?[).:-]\s*\S[\s\S]*\s\(?C\)?[).:-]\s*\S/i.test(l);
+          const hasBn = /(?:^|\s)\(?ক\)?[).:-]\s*\S[\s\S]*\s\(?খ\)?[).:-]\s*\S[\s\S]*\s\(?গ\)?[).:-]\s*\S/.test(l);
+          if (!hasAbc && !hasBn) return [l];
+          return l.split(/\s+(?=(?:\([A-Da-dক-ঘ]\)|[A-Da-dক-ঘ][).:-])\s*\S)/).map((x) => x.trim()).filter(Boolean);
+        };
         const lines = (new DOMParser().parseFromString(flat, 'text/html').body.textContent || '')
-          .split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+          .split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean)
+          .flatMap(splitInlineLine);
         let section = '';
         const verb = /[?？]\s*$|লেখ|লিখুন|ব্যাখ্যা কর|বর্ণনা|আলোচনা|বুঝিয়ে|explain|describe|write|discuss/i;
         const items=[]; let cur=null;
         const push=()=>{ if(cur?.question_text && (cur._hint || cur.question_type || cur.correct_option || cur.expected_answer || cur.options.length || verb.test(cur.question_text))) { const n=normalizeRawMcq(cur,items.length); if(n) items.push(n); } cur=null; };
         for(const line of lines) {
           if (line.length < 50 && typeFromLabel(line) && !/[?？]|[:：]\s*\S|লেখ|লিখুন|write|explain/i.test(line) && (!/^[\d০-৯]+[.)]/.test(line) || /বিভাগ|section|part/i.test(line))) { push(); section = typeFromLabel(line); continue; }
-          const mq=line.match(/^(?:Q\.?\s*\d+|প্রশ্ন\s*[০-৯\d]+|\d+|[০-৯]+)[.):]\s*(.+)/i);
+          const mq=line.match(/^(?:Q\.?\s*\d+|প্রশ্ন\s*[০-৯\d]+|\d+|[০-৯]+)\s*[.):।]\s*(.+)/i);
           if(mq && !/^(সঠিক\s*উত্তর|উত্তর|Answer|Ans|Correct|Explanation|ব্যাখ্যা)/i.test(mq[1])) {
             push(); cur={question_text:mq[1],options:[],correct_option:'',question_type:'',_hint:section}; continue;
           }
@@ -4826,16 +4974,167 @@ NOTIFY pgrst, 'reload schema';
         push(); return items;
       }
 
+      // Stage 4: radio groups and unclassed lists / divs
+      function parseHtmlStage4(html) {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const txt = (e) => (e?.textContent || '').replace(/\s+/g, ' ').trim();
+        const looksQ = (t) => /[?？:]|কোনটি|কোন |কী |কে |কত|which|what|who/i.test(t);
+        const before = (el) => {
+          for (let n = el; n && n !== doc.body; n = n.parentElement) {
+            let p = n.previousElementSibling;
+            while (p && !txt(p)) p = p.previousElementSibling;
+            if (p) return txt(p);
+          }
+          return '';
+        };
+        const items = [];
+        const add = (q, els) => {
+          q = q.replace(/^\s*(?:Q\.?\s*)?(?:প্রশ্ন\s*)?[\d০-৯]+\s*[.):।]\s*/i, '').trim();
+          if (!q || els.length < 2 || els.length > 4) return;
+          const mark = /[✓✅]|\((?:সঠিক|Correct)\)/gi;
+          const opts = els.map(o => txt(o).replace(/^(?:\([A-Da-dক-ঘ]\)|[A-Da-dক-ঘ][.)])\s*/, '').replace(mark, '').trim());
+          if (opts.some(o => !o || o.length > 150)) return;
+          const i = els.findIndex(o => o.textContent.search(mark) >= 0 || o.matches('.correct,[data-correct="true"]') || o.querySelector('input:checked,[data-correct="true"],[value="correct"]'));
+          const item = normalizeRawMcq({ question_text: q, options: opts, correct_option: ['A','B','C','D'][i] || '' }, items.length);
+          if (item) items.push(item);
+        };
+        const groups = new Map();
+        doc.querySelectorAll('input[type=radio][name]').forEach((r) => {
+          let el = r.closest('label') || r.nextElementSibling;
+          if (!el || el.tagName === 'BR' || el.tagName === 'INPUT') { el = doc.createElement('span'); el.textContent = r.nextSibling?.textContent || r.value; r.after(el); }
+          if (!groups.has(r.name)) groups.set(r.name, []);
+          groups.get(r.name).push(el);
+        });
+        groups.forEach((els) => add(before(els[0]), els));
+        doc.querySelectorAll('ul,ol').forEach((l) => {
+          const li = Array.from(l.children);
+          if (li.length !== 4 || l.querySelector('ul,ol,input')) return;
+          const own = Array.from(l.parentElement.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join(' ').trim();
+          const q = own || before(l);
+          if (looksQ(q)) add(q, li);
+        });
+        doc.querySelectorAll('body, body *').forEach((box) => {
+          const k = Array.from(box.children).filter(c => !/^(SCRIPT|STYLE)$/.test(c.tagName) && txt(c));
+          if (k.length === 5 && !k.some(c => c.matches('ul,ol,table') || c.querySelector('div,p,ul,ol,table,input')) && looksQ(txt(k[0]))) add(txt(k[0]), k.slice(1));
+        });
+        return items;
+      }
+
       function mergeParsedQuestions(lists) {
-        const key = (q) => normDigits(String(q.question_text)).toLowerCase()
-          .replace(/^\s*(q|প্রশ্ন)?\.?\s*\d+\s*[.):]/i, '').replace(/[^\p{L}\p{M}\p{N}]/gu, '');
-        const sorted = lists.filter((l) => l.length).sort((a, b) => b.length - a.length);
+        // Read options from every supported import shape before comparing records.
+        const optionText = (v) => {
+          if (v && typeof v === 'object') v = v.text ?? v.label ?? v.value ?? v.option ?? '';
+          return v == null ? '' : String(v).trim();
+        };
+        const getMergeOptions = (q) => {
+          q = q || {};
+          const cols = [q.option_a, q.option_b, q.option_c, q.option_d].map(optionText);
+          if (cols.some(Boolean)) return cols;
+
+          let src = q.options ?? q.choices ?? q.answers ?? q.opts;
+          if (typeof src === 'string' && src.trim()) {
+            try { src = JSON.parse(src); } catch (_) { src = null; }
+          }
+          if (Array.isArray(src)) {
+            return [0, 1, 2, 3].map(i => optionText(src[i]));
+          }
+          if (src && typeof src === 'object') {
+            return [
+              optionText(src.a ?? src.A ?? src.option_a ?? src['ক']),
+              optionText(src.b ?? src.B ?? src.option_b ?? src['খ']),
+              optionText(src.c ?? src.C ?? src.option_c ?? src['গ']),
+              optionText(src.d ?? src.D ?? src.option_d ?? src['ঘ'])
+            ];
+          }
+          return [
+            optionText(q.optA ?? q.a ?? q.A ?? q['ক']),
+            optionText(q.optB ?? q.b ?? q.B ?? q['খ']),
+            optionText(q.optC ?? q.c ?? q.C ?? q['গ']),
+            optionText(q.optD ?? q.d ?? q.D ?? q['ঘ'])
+          ];
+        };
+        const prepare = (q) => {
+          const item = { ...(q || {}) };
+          const opts = getMergeOptions(item);
+          ['option_a', 'option_b', 'option_c', 'option_d'].forEach((key, i) => {
+            if (!optionText(item[key])) item[key] = opts[i] || '';
+          });
+          if (!item.question_type && item.type) item.question_type = item.type;
+          return item;
+        };
+        const key = (q) => normDigits(String(q.question_text || q.questionText || q.question || q.q || ''))
+          .toLowerCase()
+          .replace(/^\s*(q|প্রশ্ন)?\.?\s*\d+\s*[.):]\s*/i, '')
+          .replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+        const hasRealOpts = (q) => getMergeOptions(q).filter(Boolean).length >= 2;
+        const pickNonEmpty = (a, b) => (String(a ?? '').trim() !== '' ? a : b);
+        const sorted = (lists || [])
+          .filter(Array.isArray)
+          .map(list => list.map(prepare))
+          .filter(list => list.length)
+          .sort((a, b) => b.length - a.length);
+
         const out = sorted.length ? sorted[0].slice() : [];
-        sorted.slice(1).forEach((list) => list.forEach((q) => {
+        sorted.slice(1).forEach((list) => list.forEach((incoming) => {
+          const q = prepare(incoming);
           const k = key(q);
-          const i = out.findIndex((o) => { const ok = key(o); return ok === k || (Math.min(ok.length, k.length) > 14 && (ok.includes(k) || k.includes(ok))); });
-          if (i < 0) out.push(q);
-          else if (out[i].question_type === 'broad' && q.question_type !== 'broad' && key(out[i]) === k) out[i] = q;
+          // Do not accidentally merge unrelated records whose question text is empty.
+          const i = k ? out.findIndex((o) => {
+            const ok = key(o);
+            return ok && (ok === k ||
+              (Math.min(ok.length, k.length) > 14 && (ok.includes(k) || k.includes(ok))));
+          }) : -1;
+
+          if (i < 0) {
+            out.push(q);
+            return;
+          }
+
+          const cur = prepare(out[i]);
+          const curOpts = hasRealOpts(cur);
+          const incOpts = hasRealOpts(q);
+          const curExplicitBroad = Boolean(cur.expected_answer && String(cur.expected_answer).trim()) && !curOpts;
+          const incExplicitBroad = Boolean(q.expected_answer && String(q.expected_answer).trim()) && !incOpts;
+
+          // Prefer the record containing actual MCQ choices, not an empty broad fallback.
+          const base = (incOpts && !curOpts) ? q : cur;
+          const other = base === q ? cur : q;
+          const baseType = normalizeQuestionType(base);
+          const otherType = normalizeQuestionType(other);
+          const isTrueFalsePair = (rec) => /^(true|সত্য|হ্যাঁ|ঠিক|yes)$/i.test(String(rec.option_a || '').trim()) &&
+            /^(false|মিথ্যা|না|ভুল|no)$/i.test(String(rec.option_b || '').trim()) &&
+            !String(rec.option_c || '').trim() && !String(rec.option_d || '').trim();
+          const hasMcqChoices = (rec) => hasRealOpts(rec) && !isTrueFalsePair(rec);
+          const finalType = (hasMcqChoices(cur) || hasMcqChoices(q))
+            ? 'mcq'
+            : (isTrueFalsePair(cur) || isTrueFalsePair(q) || baseType === 'true_false' || otherType === 'true_false')
+              ? 'true_false'
+              : ((curExplicitBroad || incExplicitBroad ||
+                normalizeQuestionType(cur) === 'broad' || normalizeQuestionType(q) === 'broad')
+                ? 'broad' : (baseType !== 'unknown' ? baseType : (otherType || 'mcq')));
+
+          const merged = {
+            ...other,
+            ...base,
+            question_type: finalType,
+            option_a: pickNonEmpty(base.option_a, other.option_a) || '',
+            option_b: pickNonEmpty(base.option_b, other.option_b) || '',
+            option_c: pickNonEmpty(base.option_c, other.option_c) || '',
+            option_d: pickNonEmpty(base.option_d, other.option_d) || '',
+            correct_option: pickNonEmpty(base.correct_option, other.correct_option) || '',
+            correct_tf: pickNonEmpty(base.correct_tf, other.correct_tf) || '',
+            expected_answer: pickNonEmpty(base.expected_answer, other.expected_answer) || '',
+            explanation: pickNonEmpty(base.explanation, other.explanation) || '',
+            marks: Math.max(Number(cur.marks || 1) || 1, Number(q.marks || 1) || 1)
+          };
+
+          // Preserve any remaining option payload in canonical columns for later rendering.
+          const mergedOpts = getMergeOptions(base).map((v, idx) =>
+            v || getMergeOptions(other)[idx] || '');
+          ['option_a', 'option_b', 'option_c', 'option_d'].forEach((field, idx) => {
+            if (!optionText(merged[field])) merged[field] = mergedOpts[idx];
+          });
+          out[i] = merged;
         }));
         return out;
       }
@@ -4845,7 +5144,7 @@ NOTIFY pgrst, 'reload schema';
         const autoTitle = titleM ? stripTags(titleM[1]) : fallbackTitle.replace(/\.(html|htm)$/i, '');
         if (autoTitle) state.htmlNewTitle = autoTitle.slice(0, 80);
 
-        const items = mergeParsedQuestions([parseHtmlStage1(html), parseHtmlStage2(html), parseHtmlStage3(html)]);
+        const items = mergeParsedQuestions([parseHtmlStage1(html), parseHtmlStage2(html), parseHtmlStage3(html), parseHtmlStage4(html)]);
         state.htmlFilterNeedsAns = false;
         state.htmlPreview = items;
         state.htmlActiveStrategy = items.length ? 'Full file scan' : '';
@@ -5377,6 +5676,16 @@ NOTIFY pgrst, 'reload schema';`;
         }
       }
 
+      window.oeFetchLiveRows = async function (examId) {
+        const c = getAdminClient();
+        if (!c) return [];
+        let req = c.from('exam_attempts').select('*, students(full_name, student_id), exams(title)').eq('status', 'in_progress');
+        if (examId) req = req.eq('exam_id', examId);
+        const { data, error } = await req;
+        if (error) { console.warn('live rows', error.message); return []; }
+        return (data || []).filter((a) => !a.deleted_at && !a.is_practice).map((a) => ({ ...a, attempt_id: a.id, exam_title: a.exams?.title, student_name: a.students?.full_name, student_id: a.students?.student_id, last_heartbeat_at: a.last_heartbeat_at || a.track_at }));
+      };
+
       async function loadResults(examId = '') {
         const c = getAdminClient();
         if (!c) return;
@@ -5385,6 +5694,7 @@ NOTIFY pgrst, 'reload schema';`;
           const { data, error } = await c.rpc('admin_list_results', { p_exam_id: examId || null });
           if (error) throw error;
           state.liveAttempts = Array.isArray(data?.live_attempts) ? data.live_attempts : [];
+          if (!state.liveAttempts.length) state.liveAttempts = await window.oeFetchLiveRows(examId);
           state.results = Array.isArray(data?.results) ? data.results : [];
         } catch (err) {
           state.adminErrors.results = err.message;
@@ -5796,28 +6106,82 @@ NOTIFY pgrst, 'reload schema';`;
         return [];
       }
       function normalizeQuestionType(q) {
+        q = q || {};
+        const hasVal = (v) => v !== null && v !== undefined && String(v).trim() !== '';
+        let previewOpts = [];
+        let sourceOpts = q.options ?? q.opts ?? q.choices ?? q.answers ?? q.question_data?.options;
+        if (typeof sourceOpts === 'string' && sourceOpts.trim()) {
+          try { sourceOpts = JSON.parse(sourceOpts); } catch { sourceOpts = null; }
+        }
+        if (Array.isArray(sourceOpts)) {
+          previewOpts = sourceOpts;
+        } else if (sourceOpts && typeof sourceOpts === 'object') {
+          previewOpts = [
+            sourceOpts.a ?? sourceOpts.A ?? sourceOpts.option_a ?? sourceOpts.optionA ?? sourceOpts.optA ?? sourceOpts['ক'],
+            sourceOpts.b ?? sourceOpts.B ?? sourceOpts.option_b ?? sourceOpts.optionB ?? sourceOpts.optB ?? sourceOpts['খ'],
+            sourceOpts.c ?? sourceOpts.C ?? sourceOpts.option_c ?? sourceOpts.optionC ?? sourceOpts.optC ?? sourceOpts['গ'],
+            sourceOpts.d ?? sourceOpts.D ?? sourceOpts.option_d ?? sourceOpts.optionD ?? sourceOpts.optD ?? sourceOpts['ঘ']
+          ];
+        } else {
+          previewOpts = [
+            q.option_a ?? q.optionA ?? q.optA ?? q.opt_a ?? q.option_1 ?? q.option1,
+            q.option_b ?? q.optionB ?? q.optB ?? q.opt_b ?? q.option_2 ?? q.option2,
+            q.option_c ?? q.optionC ?? q.optC ?? q.opt_c ?? q.option_3 ?? q.option3,
+            q.option_d ?? q.optionD ?? q.optD ?? q.opt_d ?? q.option_4 ?? q.option4
+          ];
+        }
+        previewOpts = previewOpts.map((v) => (v && typeof v === 'object' ? (v.text ?? v.label ?? v.value ?? v.option ?? '') : v));
+        const keys = ['option_a', 'option_b', 'option_c', 'option_d'];
+        keys.forEach((key, i) => {
+          if (!hasVal(q[key]) && hasVal(previewOpts[i])) q[key] = String(previewOpts[i]).trim();
+        });
+
         const raw = String(q?.question_type || q?.type || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
         const pairs = parseMatchPairs(q?.match_pairs).length ? parseMatchPairs(q?.match_pairs) : parseMatchPairs(q?.question_data?.pairs);
-        const a = String(q?.option_a || '').trim(), b = String(q?.option_b || '').trim();
-        const hasOpts = Boolean(a || b || q?.option_c || q?.option_d);
+
+        // পুরোনো ইমপোর্ট: অপশন কলাম ফাঁকা, কিন্তু প্রশ্নের লেখার ভেতরেই ৪টি অপশন আছে
+        if (!keys.some((k) => hasVal(q[k])) && !pairs.length && !hasVal(q.expected_answer) && Number(q.marks || 1) < 5 &&
+            ['', 'mcq', 'multiple_choice', 'single_choice', 'objective', 'broad'].includes(raw)) {
+          const sp = oeSplitInline(q.question_text);
+          if (sp) {
+            q.question_text = sp.q;
+            keys.forEach((k, i) => { q[k] = sp.o[i]; });
+          }
+        }
+
+        const a = hasVal(q?.option_a) ? String(q.option_a).trim() : '';
+        const b = hasVal(q?.option_b) ? String(q.option_b).trim() : '';
+        const hasOpts = keys.some((k) => hasVal(q?.[k]));
+        const noCD = !hasVal(q?.option_c) && !hasVal(q?.option_d);
+
         if (['matching', 'match_the_following', 'match_following', 'match'].includes(raw)) return 'match';
         if (['fill_blank', 'fill_in_the_blank', 'fill_in_the_blanks', 'fib', 'blank'].includes(raw)) return 'fill_blank';
         if (['truefalse', 'tf', 'true/false', 'boolean', 'true_or_false', 'true_false'].includes(raw)) return 'true_false';
         if (['multi_mcq', 'multiple_correct'].includes(raw)) return 'multi_mcq';
+
         if (['essay', 'descriptive', 'written', 'short_answer', 'long_answer', 'paragraph', 'creative', 'broad', 'subjective'].includes(raw)) {
-          if (raw === 'broad' && /_{2,}|[.…]{3,}/.test(String(q?.question_text || ''))) return 'fill_blank';
+          if (a && b && /^(true|সত্য|হ্যাঁ|yes)$/i.test(a) && /^(false|মিথ্যা|না|no)$/i.test(b) && noCD) return 'true_false';
+          if (hasOpts) return q?.correct_multi?.length ? 'multi_mcq' : 'mcq';
+          if (raw === 'broad' && (/_{3,}/.test(String(q?.question_text || '')) || (Number(q?.marks || 1) <= 1 && /_{2,}|[.…]{3,}/.test(String(q?.question_text || ''))))) return 'fill_blank';
           return 'broad';
         }
-        if (['mcq', 'multiple_choice', 'single_choice'].includes(raw)) {
-          if (a && b && /^(true|সত্য)$/i.test(a) && /^(false|মিথ্যা)$/i.test(b) && !q?.option_c && !q?.option_d) return 'true_false';
-          if (!hasOpts) { if (pairs.length) return 'match'; if (String(q?.acceptable_answers || '').trim()) return 'fill_blank'; }
+        if (['mcq', 'multiple_choice', 'single_choice', 'objective'].includes(raw)) {
+          if (a && b && /^(true|সত্য)$/i.test(a) && /^(false|মিথ্যা)$/i.test(b) && noCD) return 'true_false';
+          if (!hasOpts) {
+            if (pairs.length) return 'match';
+            if (hasVal(q?.acceptable_answers)) return 'fill_blank';
+          }
           return 'mcq';
         }
+
         if (pairs.length) return 'match';
-        if (String(q?.acceptable_answers || '').trim()) return 'fill_blank';
-        if (a && b && /^(true|সত্য)$/i.test(a) && /^(false|মিথ্যা)$/i.test(b)) return 'true_false';
-        if (!hasOpts && /_{2,}|[.…]{3,}/.test(String(q?.question_text || ''))) return 'fill_blank';
-        if (!hasOpts) return 'broad';
+        if (hasVal(q?.acceptable_answers)) return 'fill_blank';
+        if (a && b && /^(true|সত্য)$/i.test(a) && /^(false|মিথ্যা)$/i.test(b) && noCD) return 'true_false';
+        if (hasOpts) return 'mcq';
+        if (/_{2,}|[.…]{3,}/.test(String(q?.question_text || ''))) return 'fill_blank';
+        // A/B/C/D সঠিক উত্তর থাকলে টাইপ ফাঁকা হলেও broad হবে না
+        if (/^[A-D]$/i.test(String(q?.correct_option || '').trim())) return 'mcq';
+        if (hasVal(q?.expected_answer) || Number(q?.marks || 1) >= 2 || /লেখ|লিখুন|ব্যাখ্যা|বর্ণনা|আলোচনা|রচনা|explain|describe|write|discuss|essay/i.test(String(q?.question_text || ''))) return 'broad';
         return 'mcq';
       }
 
@@ -5997,13 +6361,17 @@ NOTIFY pgrst, 'reload schema';`;
             answerArea = `<div class="grid gap-2.5">${['A', 'B', 'C', 'D'].map((k) => {
               const txt = q[`option_${k.toLowerCase()}`];
               const optImg = q.option_images?.[k] || '';
-              if (!txt && !optImg) return '';
+              const hasTxt = txt !== null && txt !== undefined && String(txt).trim() !== '';
+              if (!hasTxt && !optImg) return '';
               const active = sel === k;
               return `<button type="button" data-action="pick-opt" data-qid="${esc(q.id)}" data-opt="${k}" class="w-full text-left p-3.5 rounded-xl border-2 flex items-start gap-3 transition-colors ${active ? 'border-brand-600 bg-brand-50 text-brand-900' : 'border-slate-200 bg-white hover:bg-slate-50'}">
                 <span class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center font-extrabold text-xs ${active ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700'}">${k}</span>
                 <span class="space-y-1.5"><span class="oe-opt-text font-medium block">${renderRichText(txt)}</span>${optImg ? `<img src="${esc(optImg)}" class="max-h-28 rounded-lg border" />` : ''}</span>
               </button>`;
             }).join('')}</div>`;
+            if (!['A','B','C','D'].some((k) => String(q[`option_${k.toLowerCase()}`] ?? '').trim() || q.option_images?.[k])) {
+              answerArea = `<div class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold">এই MCQ প্রশ্নের অপশন পাওয়া যায়নি। শিক্ষককে জানান (⚑ Report)।</div>`;
+            }
           }
         }
 
@@ -6447,7 +6815,8 @@ NOTIFY pgrst, 'reload schema';`;
               <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-4 shadow-sm">
                 ${state.qbMode === 'html' ? `
                   <label class="block border-2 border-dashed border-brand-300 bg-brand-50/50 rounded-2xl p-5 text-center cursor-pointer">
-                    <input type="file" accept=".html,.htm,text/html" id="oe-html-file" class="hidden" />
+                    <span class="block text-[10px] font-bold text-slate-400">আপলোডার সংস্করণ v3</span>
+<input type="file" accept=".html,.htm,text/html" id="oe-html-file" class="hidden" />
                     <div class="font-extrabold text-sm text-brand-800">${state.htmlFileName ? `✓ ${esc(state.htmlFileName)}` : 'ট্যাপ করে HTML কুইজ ফাইল আপলোড করুন (.html / .htm)'}</div>
                     <div class="text-xs text-slate-500 mt-1">100% Safe Client-Side Parser • প্রশ্ন, অপশন ও সঠিক উত্তর অটোমেটিক বের হবে</div>
                   </label>
@@ -6514,6 +6883,8 @@ NOTIFY pgrst, 'reload schema';`;
                   <div class="space-y-2.5">
                     ${['mcq','true_false','broad'].map((t) => { const group = prevList.filter((q) => q.question_type === t); return group.length ? `<div class="font-extrabold text-sm text-slate-900 pt-2">${t === 'mcq' ? 'MCQ' : t === 'broad' ? 'Broad / লিখিত প্রশ্ন' : 'সত্য / মিথ্যা'} (${group.length})</div>` + group.map((q) => `
                       <div class="oe-card rounded-2xl border p-3 space-y-2 ${q.question_type !== 'broad' && !(q.correct_option || q.correct_tf) ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'}">
+                  <label class="flex items-center gap-2 text-xs font-bold">প্রশ্নের ধরন:<select data-html-type data-id="${q._id}" class="px-2 py-1 rounded-lg border border-slate-300 bg-white font-bold">${[['mcq','MCQ'],['true_false','সত্য/মিথ্যা'],['broad','Broad (লিখিত)']].map(([v, l]) => `<option value="${v}" ${q.question_type === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+                        <label class="flex items-center gap-2 text-xs font-bold">নম্বর:<input type="number" min="0.25" step="0.25" data-html-edit="marks" data-id="${q._id}" value="${Number(q.marks) || 1}" class="w-20 px-2 py-1 rounded-lg border border-slate-300 bg-white font-bold" /></label>
                         <div class="flex items-start gap-2">
                           <input type="checkbox" data-action="html-q-chk" data-id="${esc(q._id)}" ${q.include ? 'checked' : ''} class="mt-1.5" />
                           <textarea rows="2" data-html-edit="question_text" data-id="${esc(q._id)}" class="flex-1 px-2.5 py-1.5 rounded-xl border bg-white text-xs font-bold">${esc(q.question_text)}</textarea>
@@ -7457,11 +7828,15 @@ ${renderTemplatesEditorCard()}
           const merged = { ...(data.saved_answers || {}), ...(data.saved_text_answers || {}), ...(serverTextAnswers || {}), ...(dualDraft || {}) };
           const queued = readJson(LS_BATCH_QUEUE + data.attempt_id, {});
           state.dirtyBatchMap = queued || {};
-          const qs = (data.questions || []).map((q) => ({
+          const qs = (data.questions || []).map((raw) => {
+            const q = { ...raw };
+            const question_type = normalizeQuestionType(q);
+            return {
             ...q,
-            question_type: normalizeQuestionType(q),
+            question_type,
             match_pairs: Array.isArray(q.match_pairs) ? q.match_pairs : (Array.isArray(q.question_data?.pairs) ? q.question_data.pairs : [])
-          }));
+            };
+          });
           state.lockedSections = new Set();
           state.sectionEndTimes = {};
           const stTimers = data.exam?.section_timers || {};
@@ -7999,13 +8374,21 @@ ${renderTemplatesEditorCard()}
           await loadResults(state.resExamFilter);
           render();
         };
+        document.querySelectorAll('[data-html-type]').forEach((el) => {
+          el.onchange = () => {
+            const item = state.htmlPreview.find((x) => String(x._id) === el.dataset.id);
+            if (item) { item.question_type = el.value; render(); }
+          };
+        });
         document.querySelectorAll('[data-html-edit]').forEach((el) => {
-          el.oninput = (e) => {
+          const sync = (e) => {
             const id = e.target.getAttribute('data-id');
             const f = e.target.getAttribute('data-html-edit');
-            const item = state.htmlPreview.find((x) => x._id === id);
+            const item = state.htmlPreview.find((x) => String(x._id) === String(id));
             if (item) item[f] = e.target.value;
           };
+          el.oninput = sync;
+          el.onchange = sync;
         });
       }
 
@@ -8254,6 +8637,9 @@ ${renderTemplatesEditorCard()}
           const c = getAdminClient();
           const valid = state.htmlPreview.filter((q) => q.include && q.question_text && (q.question_type === 'broad' || (q.question_type === 'true_false' ? ['TRUE','FALSE'].includes(q.correct_tf || q.correct_option) : q.option_a && q.option_b && ['A','B','C','D'].includes(q.correct_option))));
           if (!valid.length) return toast('No valid selected questions', 'warning');
+          const noOpt = valid.filter((q) => q.question_type === 'broad').length;
+          const skipped = state.htmlPreview.filter((q) => q.include).length - valid.length;
+          if ((noOpt || skipped) && !window.confirm(`${noOpt}টি প্রশ্ন অপশন ছাড়া Broad হিসেবে সেভ হবে।\n${skipped}টি প্রশ্ন বাদ যাবে (অপশন বা সঠিক উত্তর নেই)।\n\nএগোবেন? MCQ হওয়ার কথা হলে Cancel করে প্রিভিউ ঠিক করুন।`)) return;
           state.htmlSaving = true;
           render();
           try {
@@ -8271,6 +8657,30 @@ ${renderTemplatesEditorCard()}
               return data?.id;
             };
             const pushChunks = async (eid, qs) => {
+              const norm = (t) => normDigits(String(t || ''))
+                .replace(/\[[^\]]*(?:marks?|নম্বর)[^\]]*\]/gi, '')
+                .replace(/^\s*(?:Q\.?\s*\d+|প্রশ্ন\s*\d+|\d+)[.):।\s-]*/i, '')
+                .toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+              const { data: old, error: oldErr } = await c.from('questions').select('id, question_text, option_a, option_b').eq('exam_id', eid).is('deleted_at', null);
+              if (oldErr) throw oldErr;
+              const rest = [];
+              for (const q of qs) {
+                const hit = q.question_type !== 'broad' && q.option_a && q.option_b &&
+                  (old || []).find((o) => (!String(o.option_a || '').trim() || !String(o.option_b || '').trim()) && (norm(o.question_text) === norm(q.question_text) || norm(oeSplitInline(o.question_text)?.q) === norm(q.question_text)));
+                if (!hit) { rest.push(q); continue; }
+                const { data: upd, error } = await c.from('questions').update({
+                  question_text: q.question_text, question_type: q.question_type, option_a: q.option_a, option_b: q.option_b,
+                  option_c: q.option_c || null, option_d: q.option_d || null,
+                  correct_option: q.correct_tf || q.correct_option, acceptable_answers: null,
+                  marks: Number(q.marks) > 0 ? Number(q.marks) : 1,
+                  negative_marks: Number(q.negative_marks) || 0, explanation: q.explanation || ''
+                }).eq('id', hit.id).select('id, option_a, option_b');
+                if (error) throw error;
+                if (!upd?.length || !String(upd[0].option_a || '').trim()) throw new Error(`প্রশ্ন আপডেট হয়নি (RLS বা DB trigger চেক করুন): ${q.question_text.slice(0, 40)}`);
+                hit.option_a = upd[0].option_a;
+                hit.option_b = upd[0].option_b;
+              }
+              qs = rest;
               for (let i = 0; i < qs.length; i += 50) {
                 const chunk = qs.slice(i, i + 50).map((q) => ({
                   question_text: q.question_text, question_type: q.question_type || 'mcq',
@@ -8280,13 +8690,26 @@ ${renderTemplatesEditorCard()}
                   option_d: q.question_type === 'broad' || q.question_type === 'true_false' ? null : q.option_d,
                   correct_option: q.question_type === 'true_false' ? (q.correct_tf || q.correct_option || null) : (q.question_type === 'broad' ? null : q.correct_option),
                   acceptable_answers: q.question_type === 'broad' ? (q.expected_answer || null) : null,
-                  marks: q.marks, negative_marks: q.negative_marks, explanation: q.explanation
+                  marks: Number(q.marks) > 0 ? Number(q.marks) : 1, negative_marks: Number(q.negative_marks) || 0, explanation: q.explanation || ''
                 }));
                 state.htmlSaveMsg = `Saving ${i + 1}–${Math.min(i + 50, qs.length)} of ${qs.length}...`;
                 render();
-                const { error } = await c.rpc('admin_bulk_import_questions', { p_exam_id: eid, p_questions: chunk });
-                if (error) {
-                  await c.from('questions').insert(chunk.map((item, idx) => ({ ...item, exam_id: eid, sort_order: i + idx })));
+                // Same direct insert as manual "add question", so question_type and marks are kept.
+                const { data: last, error: ordErr } = await c.from('questions').select('sort_order').eq('exam_id', eid).order('sort_order', { ascending: false }).limit(1);
+                if (ordErr) throw ordErr;
+                const base = last && last.length ? Number(last[0].sort_order || 0) + 1 : 0;
+                const rows = chunk.map((item, idx) => ({ ...item, exam_id: eid, sort_order: base + idx }));
+                const { data: saved, error } = await c.from('questions').insert(rows).select('id, question_type, sort_order, option_a, option_b');
+                if (error) throw error;
+                // Read back what the database actually stored and repair any changed type.
+                for (const row of saved || []) {
+                  const want = rows.find((r) => r.sort_order === row.sort_order);
+                  if (!want) continue;
+                  const bad = (r) => r?.question_type !== want.question_type || (want.question_type === 'mcq' && (!String(r.option_a || '').trim() || !String(r.option_b || '').trim()));
+                  if (!bad(row)) continue;
+                  const { question_type, option_a, option_b, option_c, option_d, correct_option } = want;
+                  const { data: fixed, error: fixErr } = await c.from('questions').update({ question_type, option_a, option_b, option_c, option_d, correct_option }).eq('id', row.id).select('question_type, option_a, option_b');
+                  if (fixErr || bad(fixed?.[0])) throw new Error(`ডেটাবেস ${question_type} প্রশ্নের অপশন মুছে দিচ্ছে বা পরিবর্তন করছে (questions টেবিলের trigger বা constraint চেক করুন)।`);
                 }
               }
             };
@@ -8306,13 +8729,17 @@ ${renderTemplatesEditorCard()}
                 await pushChunks(targetId, valid);
               }
             } else {
-              if (state.htmlImportMode === 'replace') await c.from('questions').delete().eq('exam_id', targetId);
+              if (state.htmlImportMode === 'replace') {
+                const { error: delErr } = await c.from('questions').delete().eq('exam_id', targetId);
+                if (delErr) throw new Error('পুরনো প্রশ্ন মুছতে ব্যর্থ: ' + delErr.message);
+              }
               await pushChunks(targetId, valid);
             }
             state.htmlPreview = [];
             state.htmlFileName = '';
             state.selExamId = targetId;
-            toast(`Saved ${valid.length} questions!`, 'success');
+            const count = (t) => valid.filter((q) => q.question_type === t).length;
+            toast(`সেভ হয়েছে: MCQ ${count('mcq')}, সত্য/মিথ্যা ${count('true_false')}, Broad ${count('broad')}`, 'success');
             await loadAdminAll();
           } catch (err) { toast(err.message, 'error'); }
           finally { state.htmlSaving = false; state.htmlSaveMsg = ''; render(); }
@@ -8404,25 +8831,53 @@ ${renderTemplatesEditorCard()}
               });
             }
           } catch (fbErr) { if (rpcErrMsg) toast(`Review লোড ত্রুটি: ${rpcErrMsg}`, 'error'); }
-          openModal('Attempt Review, Handwritten & Inline Feedback', `<div class="space-y-3 text-xs">${list.map((it, i) => {
+          // Repair legacy written submissions incorrectly stored as MCQ.
+          // If a question has no actual options/correct choice and the student's
+          // selected_option contains free text (not A/B/C/D), show manual grading.
+          list = list.map(it => {
+            const rawType = String(it.question_type || it.type || 'mcq').trim().toLowerCase().replace(/[\s-]+/g, '_');
+            const hasOptions = [it.option_a, it.option_b, it.option_c, it.option_d].some(v => v != null && String(v).trim() !== '') ||
+              (Array.isArray(it.options) ? it.options.some(v => v != null && String(v).trim() !== '') :
+               (it.options && typeof it.options === 'object' && Object.values(it.options).some(v => v != null && String(v).trim() !== '')));
+            const selected = String(it.selected_option || '').trim();
+            const hasObjectiveKey = /^[A-D]$/i.test(selected);
+            const hasExpected = String(it.correct_option || '').trim() !== '' ||
+              (Array.isArray(it.correct_multi) && it.correct_multi.length) || String(it.acceptable_answers || '').trim() !== '';
+            const legacyWritten = ['mcq','multiple_choice','single_choice','objective'].includes(rawType) &&
+              !hasOptions && !hasExpected && !hasObjectiveKey &&
+              (String(it.answer_text || '').trim() !== '' || selected !== '');
+            return legacyWritten ? { ...it, question_type: 'broad', answer_text: it.answer_text || selected } : it;
+          });
+          openModal('Attempt Review, Handwritten & Inline Feedback', `<div class="space-y-3 text-xs">${list.some(q => normalizeQuestionType(q) === 'broad') ? `<div class="p-3 rounded-xl bg-amber-100 text-amber-900 font-bold">Broad প্রশ্ন ${list.filter(q => normalizeQuestionType(q) === 'broad').length}টি। প্রতিটির নিচে নম্বর লিখে “নম্বর সেভ করুন” চাপুন।</div>` : ''}${list.map((it, i) => {
             const qid = it.question_id || it.id, qt = normalizeQuestionType(it);
             const answer = String(it.answer_text ?? it.written_answer ?? it.text_answer ?? it.broad_answer ?? '').trim();
             return `<div class="p-3 rounded-xl border bg-white space-y-2">
               <div class="font-bold">${i+1}. ${renderRichText(it.question_text)} <span class="text-[10px] text-slate-500">(${esc(qt)})</span></div>
               ${qt === 'broad' ? `<div class="rounded-lg bg-slate-50 border p-3 whitespace-pre-wrap"><b>শিক্ষার্থীর সম্পূর্ণ উত্তর:</b>\n${esc(answer || 'লিখিত উত্তর জমা পাওয়া যায়নি')}</div>
                 ${it.answer_image_url ? `<a href="${esc(it.answer_image_url)}" target="_blank" rel="noopener" class="block"><img src="${esc(it.answer_image_url)}" class="max-h-56 rounded-xl border shadow-sm" alt="Handwritten Answer" /></a>` : ''}
-                <label class="block font-bold">প্রাপ্ত নম্বর (সর্বোচ্চ ${Number(it.marks || 0)}):<input type="number" min="0" max="${Number(it.marks || 0)}" step="0.25" data-grade-q="${esc(qid)}" value="${Number(it.awarded_marks || 0)}" class="w-full mt-1 px-3 py-2 rounded-lg border" /></label>`
+                <label class="block p-2.5 rounded-lg bg-amber-50 border border-amber-300 font-bold">প্রাপ্ত নম্বর দিন (০–${Number(it.marks || 0)}):<input type="number" min="0" max="${Number(it.marks || 0)}" step="0.25" data-grade-q="${esc(qid)}" value="${Number(it.awarded_marks || 0)}" class="w-24 ml-2 px-3 py-2 rounded-lg border-2 border-amber-400 bg-white text-base font-extrabold" /> / ${Number(it.marks || 0)}</label>`
                 : qt === 'fill_blank' ? `<div class="rounded-lg bg-slate-50 border p-3 whitespace-pre-wrap"><b>শিক্ষার্থীর উত্তর:</b> ${esc(answer || 'উত্তর দেয়নি')}\n<b>সঠিক/গ্রহণযোগ্য উত্তর:</b> ${esc(it.acceptable_answers || it.correct_option || '—')}</div>`
                 : qt === 'match' ? oeRenderMatchRowsHtml(it, true)
                 : `<div class="rounded-lg bg-slate-50 border p-3"><b>শিক্ষার্থীর উত্তর:</b> ${esc(answer || it.selected_option || (Array.isArray(it.selected_multi) ? it.selected_multi.join(', ') : '') || '—')} | <b>সঠিক উত্তর:</b> ${esc(it.correct_option || (Array.isArray(it.correct_multi) ? it.correct_multi.join(', ') : '') || it.acceptable_answers || '—')}</div>`}
               <input data-fb-q="${esc(qid)}" value="${esc(it.admin_feedback || '')}" placeholder="মন্তব্য / Inline Feedback লিখুন (ঐচ্ছিক)" class="w-full px-3 py-1.5 rounded-lg border bg-amber-50/60" />
             </div>`;
           }).join('') || (rpcErrMsg ? `<div class="p-3 rounded-xl bg-rose-50 text-rose-800">${esc(rpcErrMsg)}</div>` : 'No answers recorded.')}</div>`,
-          `<button type="button" data-close-modal="1" class="px-4 py-2 rounded-xl border bg-white text-xs font-bold">${esc(t('close'))}</button><button type="button" id="oe-export-a4-pdf" class="px-3 py-2 rounded-xl border bg-slate-900 text-white text-xs font-bold">A4 PDF</button><button type="button" id="oe-export-a4-png" class="px-3 py-2 rounded-xl border bg-indigo-600 text-white text-xs font-bold">A4 PNG</button><button type="button" id="oe-save-grades" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold">নম্বর ও মন্তব্য সেভ করুন</button>`);
+          `<button type="button" data-close-modal="1" class="px-4 py-2 rounded-xl border bg-white text-xs font-bold">${esc(t('close'))}</button><button type="button" id="oe-export-a4-pdf" class="px-3 py-2 rounded-xl border bg-slate-900 text-white text-xs font-bold">A4 PDF</button><button type="button" id="oe-export-a4-png" class="px-3 py-2 rounded-xl border bg-indigo-600 text-white text-xs font-bold">A4 PNG</button><button type="button" id="oe-save-grades" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold">নম্বর সেভ করুন</button>`);
           document.getElementById('oe-save-grades').onclick = async () => {
             try {
               const graded = new Set();
               const questionById = new Map(list.map(item => [String(item.question_id || item.id), item]));
+
+              for (const inp of document.querySelectorAll('[data-grade-q]')) {
+                const max = Number(questionById.get(String(inp.dataset.gradeQ))?.marks) || 1;
+                const v = Number(inp.value || 0);
+                if (inp.validity.badInput || !Number.isFinite(v) || v < 0 || v > max) {
+                  inp.focus();
+                  toast(`নম্বর ০ থেকে ${max}-এর মধ্যে দিন।`, 'error');
+                  return;
+                }
+              }
+              let updated = null;
 
               // Broad/written questions: validate marks against that question's actual maximum.
               for (const inp of document.querySelectorAll('[data-grade-q]')) {
@@ -8437,11 +8892,12 @@ ${renderTemplatesEditorCard()}
                   toast(`Marks must be between 0 and ${maxMarks}.`, 'error');
                   return;
                 }
-                const { error } = await c.rpc('admin_grade_broad_answer', {
+                const { data: saved, error } = await c.rpc('admin_grade_broad_answer', {
                   p_attempt_id: id, p_question_id: qid,
                   p_awarded_marks: marks, p_feedback: fb
                 });
                 if (error) throw error;
+                if (saved && saved.total_marks != null) updated = saved;
               }
 
               // MCQ, True/False, Fill-blank and Match: save feedback only.
@@ -8458,7 +8914,7 @@ ${renderTemplatesEditorCard()}
                 });
                 if (error) throw error;
               }
-              closeModal(); await loadResults(state.resExamFilter); render(); toast('নম্বর ও মন্তব্য সেভ হয়েছে', 'success');
+              closeModal(); await loadResults(state.resExamFilter); render(); toast(updated ? `সেভ হয়েছে: ${updated.obtained_marks}/${updated.total_marks} (${updated.percentage}%), ${updated.passed ? 'পাস' : 'ফেল'}` : 'নম্বর ও মন্তব্য সেভ হয়েছে', 'success');
             } catch (err) { toast(err.message, 'error'); }
           };
         }
@@ -8835,7 +9291,7 @@ const _r=render;render=function(){_r();const m=document.querySelector('main');if
 const _v=viewStudentAnswerSheet;viewStudentAnswerSheet=async id=>{await _v(id);const d=document.getElementById('oe-download-own-sheet'),img=document.querySelector('img[alt="আপনার পরীক্ষার উত্তরপত্র"]');if(d&&img){const w=img.parentElement.parentElement;w.prepend(navBar());w.append(navBar());}};
 window.oeGo=go;
 /* single admin live panel */
-window.oeTrackPanel=()=>{const c=getAdminClient();openModal('🔴 Live Tracking','<div id="oe-t4" class="p-2 text-xs">লোড হচ্ছে...</div>','<button data-close-modal="1" class="px-4 py-2 rounded-xl border text-xs">বন্ধ</button>','max-w-2xl');const open=new Set();const draw=async()=>{const box=document.getElementById('oe-t4');if(!box)return;try{const{data,error}=await c.from('exam_attempts').select('*,students(full_name,student_id),exams(title)').not('track_at','is',null).order('track_at',{ascending:false}).limit(60);if(error)throw error;box.innerHTML=data.map(a=>{const done=/Submitted/.test(a.track_status)||a.status!=='in_progress',s=/Auto/.test(a.track_status)?'⚠️ '+a.track_status:done?'🔵 Submitted':a.track_status==='Background'?'🔴 Background/Tab Exit':a.track_status==='Idle'||Date.now()-Date.parse(a.track_at)>45000?'🟡 Idle (No Activity)':'🟢 Active';const d=a.device_info||{},det=(k,t,body)=>`<details data-k="${a.id+k}" ${open.has(a.id+k)?'open':''}><summary class="font-bold cursor-pointer">${t}</summary>${body}</details>`;return `<div class="border rounded-xl p-2 mb-2 ${a.exit_count>=2?'bg-rose-50 border-rose-400':''}"><b>${esc(a.students?.full_name)} (${esc(a.students?.student_id)})</b> ${esc(s)}<div>সেট: ${esc(a.exam_set||a.exams?.title)} • Q.${a.current_question||1} • Answered ${a.answered_count||0} • Exit ${a.exit_count||0}/3 • Copy ${a.copy_paste_attempts||0} • ${esc(a.risk_level)} Risk • ${esc(d.type)} • Net drop ${d.drops||0}</div>${det('a','লাইভ উত্তর',Object.entries(a.answers_live||{}).map(([q,v])=>`<div class="whitespace-pre-wrap">Q.${esc(q)}: ${esc(v)}</div>`).join(''))}${det('l','টাইমলাইন',(a.activity_log||[]).map(x=>`<div>${esc(x[0])} — ${esc(x[1])}</div>`).join(''))}${det('t','প্রশ্নভিত্তিক সময়',Object.entries(a.question_times||{}).map(([q,v])=>`Q.${esc(q)}: ${Number(v)}s`).join(' • '))}</div>`;}).join('')||'এখনো কোনো ডেটা নেই';box.querySelectorAll('details').forEach(x=>x.ontoggle=()=>x.open?open.add(x.dataset.k):open.delete(x.dataset.k));}catch(e){box.textContent='লোড হয়নি (SQL মাইগ্রেশন চালান): '+e.message;}setTimeout(draw,8000);};draw();};
+window.oeTrackPanel=()=>{const c=getAdminClient();openModal('🔴 Live Tracking','<div id="oe-t4" class="p-2 text-xs">লোড হচ্ছে...</div>','<button data-close-modal="1" class="px-4 py-2 rounded-xl border text-xs">বন্ধ</button>','max-w-2xl');const open=new Set();const draw=async()=>{const box=document.getElementById('oe-t4');if(!box)return;try{const{data,error}=await c.from('exam_attempts').select('*,students(full_name,student_id),exams(title)').or('track_at.not.is.null,status.eq.in_progress').order('started_at',{ascending:false}).limit(60);if(error)throw error;box.innerHTML=data.filter(a=>!a.deleted_at&&!a.is_practice).map(a=>{const done=/Submitted/.test(a.track_status)||a.status!=='in_progress',s=/Auto/.test(a.track_status)?'⚠️ '+a.track_status:done?'🔵 Submitted':!a.track_at?'🟡 পরীক্ষা চলছে (ট্র্যাকিং সিগন্যাল আসেনি)':a.track_status==='Background'?'🔴 Background/Tab Exit':a.track_status==='Idle'||Date.now()-Date.parse(a.track_at)>45000?'🟡 Idle (No Activity)':'🟢 Active';const d=a.device_info||{},det=(k,t,body)=>`<details data-k="${a.id+k}" ${open.has(a.id+k)?'open':''}><summary class="font-bold cursor-pointer">${t}</summary>${body}</details>`;return `<div class="border rounded-xl p-2 mb-2 ${a.exit_count>=2?'bg-rose-50 border-rose-400':''}"><b>${esc(a.students?.full_name)} (${esc(a.students?.student_id)})</b> ${esc(s)}<div>সেট: ${esc(a.exam_set||a.exams?.title)} • Q.${a.current_question||1} • Answered ${a.answered_count||0} • Exit ${a.exit_count||0}/3 • Copy ${a.copy_paste_attempts||0} • ${esc(a.risk_level)} Risk • ${esc(d.type)} • Net drop ${d.drops||0}</div>${det('a','লাইভ উত্তর',Object.entries(a.answers_live||{}).map(([q,v])=>`<div class="whitespace-pre-wrap">Q.${esc(q)}: ${esc(v)}</div>`).join(''))}${det('l','টাইমলাইন',(a.activity_log||[]).map(x=>`<div>${esc(x[0])} — ${esc(x[1])}</div>`).join(''))}${det('t','প্রশ্নভিত্তিক সময়',Object.entries(a.question_times||{}).map(([q,v])=>`Q.${esc(q)}: ${Number(v)}s`).join(' • '))}</div>`;}).join('')||'এখনো কোনো ডেটা নেই';box.querySelectorAll('details').forEach(x=>x.ontoggle=()=>x.open?open.add(x.dataset.k):open.delete(x.dataset.k));}catch(e){box.textContent='লোড হয়নি (SQL মাইগ্রেশন চালান): '+e.message;}setTimeout(draw,8000);};draw();};
 /* auto-flow pagination */
 oeChunkQuestionsForA4=answers=>{const s=document.createElement('div');s.className='oe-a4-stage';document.body.appendChild(s);const pages=[];let cur=[],h=190;answers.forEach((item,i)=>{s.innerHTML=`<div style="padding:0 30px;display:flow-root">${oeBuildA4CardHtml(item,i+1)}</div>`;const n=s.firstChild.offsetHeight;if(cur.length&&h+n>1030){pages.push(cur);cur=[];h=60;}cur.push({item,qNo:i+1});h+=n;});if(cur.length)pages.push(cur);s.remove();return pages;};
 document.head.insertAdjacentHTML('beforeend','<style>.oe-a4-page>div>div{break-inside:avoid;page-break-inside:avoid}#view-exam-runner{user-select:none;-webkit-user-select:none}#view-exam-runner input,#view-exam-runner textarea{user-select:text;-webkit-user-select:text}@media print{.oe-exitbar{display:none!important}}</style>');
@@ -9411,6 +9867,12 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
       }
       var data = await rpcCall('admin_list_results', { p_exam_id: curExamId || null }, true);
       lastData = data || {};
+      if (window.oeFetchLiveRows && !(lastData.live_attempts || []).length) {
+        lastData.live_attempts = await window.oeFetchLiveRows(curExamId);
+        if (lastData.not_started_students) lastData.not_started_students = lastData.not_started_students.filter(function (n) {
+          return !lastData.live_attempts.some(function (a) { return a.student_id === n.student_id && a.exam_title === n.exam_title; });
+        });
+      }
       ensureShellControls();
       fillExamDropdown();
       paintListOnly();
@@ -9840,25 +10302,80 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
     try { var p = JSON.parse(String(rawAns)); if (p && typeof p === 'object' && !Array.isArray(p)) return p; } catch (e) {}
     return {};
   }
+  function cleanOpt(v) {
+    if (v && typeof v === 'object') {
+      v = v.text !== undefined ? v.text
+        : (v.label !== undefined ? v.label
+        : (v.value !== undefined ? v.value
+        : (v.option !== undefined ? v.option : '')));
+    }
+    return (v === null || v === undefined) ? '' : String(v).trim();
+  }
+  function firstOpt(list) {
+    for (var i = 0; i < list.length; i++) {
+      var value = cleanOpt(list[i]);
+      if (value !== '') return value;
+    }
+    return '';
+  }
+  function getOptionsArray(q) {
+    q = q || {};
+    var fromCols = ['a','b','c','d'].map(function (l) { var U = l.toUpperCase(); return firstOpt([q['option_' + l], q['option' + U], q['opt_' + l], q['opt' + U]]); });
+    if (fromCols.some(function (v) { return v !== ''; })) return fromCols;
+
+    var src = q.options != null ? q.options : (q.choices !== undefined ? q.choices : (q.question_data && q.question_data.options));
+    if (typeof src === 'string' && src.trim()) {
+      try { src = JSON.parse(src); } catch (e) { src = null; }
+    }
+    if (Array.isArray(src)) {
+      return [cleanOpt(src[0]), cleanOpt(src[1]), cleanOpt(src[2]), cleanOpt(src[3])];
+    }
+    if (src && typeof src === 'object') {
+      return [
+        firstOpt([src.a, src.A, src.option_a, src.optionA, src.opt_a, src['ক']]),
+        firstOpt([src.b, src.B, src.option_b, src.optionB, src.opt_b, src['খ']]),
+        firstOpt([src.c, src.C, src.option_c, src.optionC, src.opt_c, src['গ']]),
+        firstOpt([src.d, src.D, src.option_d, src.optionD, src.opt_d, src['ঘ']])
+      ];
+    }
+    if (Array.isArray(q.choices)) {
+      return [cleanOpt(q.choices[0]), cleanOpt(q.choices[1]), cleanOpt(q.choices[2]), cleanOpt(q.choices[3])];
+    }
+    return ['', '', '', ''];
+  }
   function normType(q) {
-    var raw = String((q && (q.question_type || q.type)) || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
-    var pairs = parsePairs(q && q.match_pairs);
-    var a = String((q && q.option_a) || '').trim();
-    var b = String((q && q.option_b) || '').trim();
-    var hasOpts = Boolean(a || b || (q && q.option_c) || (q && q.option_d));
+    q = q || {};
+    var raw = String(q.question_type || q.type || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    var fixed = getOptionsArray(q);
+    ['option_a', 'option_b', 'option_c', 'option_d'].forEach(function (key, i) {
+      if (q[key] === null || q[key] === undefined || String(q[key]).trim() === '') {
+        q[key] = fixed[i] || '';
+      }
+    });
+    var pairs = parsePairs(q.match_pairs);
+    var a = cleanOpt(q.option_a);
+    var b = cleanOpt(q.option_b);
+    var hasOpts = fixed.some(function (v) { return v !== ''; }) ||
+      ['option_a', 'option_b', 'option_c', 'option_d'].some(function (key) { return cleanOpt(q[key]) !== ''; });
+
     if (['matching', 'match_the_following', 'match_following', 'match'].indexOf(raw) >= 0) return 'match';
     if (['fill_blank', 'fill_in_the_blank', 'fill_in_the_blanks', 'fib', 'blank'].indexOf(raw) >= 0) return 'fill_blank';
     if (['truefalse', 'tf', 'true/false', 'boolean', 'true_or_false', 'true_false'].indexOf(raw) >= 0) return 'true_false';
     if (['multi_mcq', 'multiple_correct'].indexOf(raw) >= 0) return 'multi_mcq';
-    if (['essay', 'descriptive', 'written', 'short_answer', 'long_answer', 'paragraph', 'creative', 'broad', 'subjective'].indexOf(raw) >= 0) return 'broad';
-    if (['mcq', 'multiple_choice', 'single_choice'].indexOf(raw) >= 0) {
-      if (a && b && /^(true|সত্য)$/i.test(a) && /^(false|মিথ্যা)$/i.test(b) && !(q && q.option_c) && !(q && q.option_d)) return 'true_false';
+    if (['essay', 'descriptive', 'written', 'short_answer', 'long_answer', 'paragraph', 'creative', 'broad', 'subjective'].indexOf(raw) >= 0) {
+      // Match the Student Panel normalizer: real options override a stale broad label.
+      if (a && b && /^(true|সত্য|হ্যাঁ|yes)$/i.test(a) && /^(false|মিথ্যা|না|no)$/i.test(b) && !cleanOpt(q.option_c) && !cleanOpt(q.option_d)) return 'true_false';
+      if (hasOpts) return Array.isArray(q.correct_multi) && q.correct_multi.length ? 'multi_mcq' : 'mcq';
+      return 'broad';
+    }
+    if (raw === 'mcq' || raw === 'multiple_choice' || raw === 'single_choice') {
+      if (a && b && /^(true|সত্য)$/i.test(a) && /^(false|মিথ্যা)$/i.test(b) && !cleanOpt(q.option_c) && !cleanOpt(q.option_d)) return 'true_false';
       if (!hasOpts && pairs.length) return 'match';
-      if (!hasOpts && String((q && q.acceptable_answers) || '').trim()) return 'fill_blank';
+      if (!hasOpts && String(q.acceptable_answers || '').trim()) return 'fill_blank';
       return 'mcq';
     }
     if (pairs.length) return 'match';
-    if (String((q && q.acceptable_answers) || '').trim()) return 'fill_blank';
+    if (String(q.acceptable_answers || '').trim()) return 'fill_blank';
     return hasOpts ? 'mcq' : 'broad';
   }
   function evaluateCorrect(item, qType) {
@@ -10203,15 +10720,27 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
     cy += Math.max(38, qLines.length * qLH) + 12;
 
     if (qType === 'mcq' || qType === 'multi_mcq') {
+      // Use the same option normalizer as normType so DB columns, JSON
+      // arrays/objects, legacy choices and object-shaped labels all render.
+      var normalizedOptions = getOptionsArray(item);
       var opts = [];
-      ['A', 'B', 'C', 'D'].forEach(function (k) {
-        var t = item['option_' + k.toLowerCase()] || (item.options && item.options[k.toLowerCase()]) || '';
-        if (t) opts.push({ key: k, txt: String(t) });
+      ['A', 'B', 'C', 'D'].forEach(function (k, idx) {
+        var t = normalizedOptions[idx];
+        if (t !== '') opts.push({ key: k, txt: t });
       });
       var sel = String(item.selected_option || '').trim().toUpperCase();
       var cor = String(item.correct_option || '').trim().toUpperCase();
       var selM = Array.isArray(item.selected_multi) ? item.selected_multi.map(function (x) { return String(x).toUpperCase(); }) : [];
       var corM = Array.isArray(item.correct_multi) ? item.correct_multi.map(function (x) { return String(x).toUpperCase(); }) : [];
+
+      if (!opts.length) {
+        if (!dryRun) {
+          ctx.fillStyle = '#b91c1c';
+          ctx.font = '600 18px ' + FONT;
+          ctx.fillText('⚠ এই MCQ প্রশ্নের অপশন ডেটাবেসে খালি আছে (Edit বা Re-upload করুন)।', PAD_X + pad, cy + 22);
+        }
+        cy += 38;
+      }
 
       var allShort = opts.every(function (o) { return o.txt.length <= (isQP ? 34 : 22); });
       if (allShort && opts.length >= 2) {
