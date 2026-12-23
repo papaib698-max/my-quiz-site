@@ -310,21 +310,55 @@ input:focus,select:focus,textarea:focus{border-color:#6366f1;box-shadow:0 0 0 3p
 <script>
 /* === QR helper === */
 window.oeQrText=function(pairs){return pairs.filter(p=>p[1]!=null&&p[1]!=='').map(p=>p[0]+': '+p[1]).join('\n');};
-window.oeQrUrl=(k,v)=>/^https?:/.test(location.protocol)?location.origin+location.pathname+'?'+k+'='+encodeURIComponent(v):null;
+window.oeQrUrl=function(k,v){
+  try{
+    var cfg=window.__OE_EMBEDDED_SB||null;
+    if(!cfg){try{cfg=JSON.parse(localStorage.getItem('oe_supabase_config_v1')||'null');}catch(e){}}
+    var base=cfg&&cfg.url?String(cfg.url).replace(/\/+$/,''):'';
+    if(!base||!v)return null;
+    return base+'/functions/v1/oe-verify?doc='+encodeURIComponent(v);
+  }catch(e){return null;}
+};
+window.oeQrMaskPhone=function(v){
+  const digits=String(v||'').replace(/\D/g,'');
+  if(!digits)return '';
+  const a=digits.split('');
+  if(a.length>=4){
+    const mid=Math.max(0,Math.floor(a.length/2)-1);
+    a[mid]='×'; if(mid+1<a.length-2)a[mid+1]='×';
+    a[a.length-2]='×'; a[a.length-1]='×';
+  }else return '×'.repeat(a.length);
+  return a.join('');
+};
 window.oeQrRows=function(d){
   const dt=v=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}):null;
   const h=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-  const rows=[['ছাত্রের নাম',d.name],['ফোন নম্বর',d.phone],['Student ID',d.sid],['রেজিস্ট্রেশন নং',d.reg],['রোল নম্বর',d.roll],['ক্লাস / ব্যাচ',d.class||d.batch],
-    ['পরীক্ষা',d.exam],['বিষয়',d.subject],['পরীক্ষা শুরু',dt(d.start)],['পরীক্ষা শেষ',dt(d.end)],['সময়কাল',d.duration?d.duration+' মিনিট':null],
-    ['পূর্ণমান',d.full_marks],['প্রাপ্ত নম্বর',d.obtained],['শতাংশ',d.percentage!=null?d.percentage+'%':null],['ফলাফল',d.passed==null?null:d.passed?'PASS':'FAIL'],['কাদের জন্য',d.assigned]];
+  const base=[['ছাত্রের নাম',d.name],['ফোন নম্বর',window.oeQrMaskPhone(d.phone)],['Student ID',d.sid],['রেজিস্ট্রেশন নং',d.reg],['রোল নম্বর',d.roll],['ক্লাস / ব্যাচ',d.class||d.batch]];
+  let rows=base;
+  if(d.doc==='certificate'){
+    rows=base.concat([['Certificate ID',d.code],['পরীক্ষা',d.exam],['পূর্ণমান',d.full_marks],['প্রাপ্ত নম্বর',d.obtained],['শতাংশ',d.percentage!=null?d.percentage+'%':null],['গ্রেড',d.grade],['ফলাফল',d.passed==null?null:d.passed?'PASS':'FAIL'],['প্রদানের তারিখ',dt(d.issued_at)],['Issued By','Papai Biswas'],['পদবি','পরীক্ষা নিয়ন্ত্রক']]);
+  }else if(d.doc==='result'||d.doc==='marksheet'){
+    rows=base.concat([['পূর্ণমান',d.full_marks],['প্রাপ্ত নম্বর',d.obtained],['শতাংশ',d.percentage!=null?d.percentage+'%':null],['ফলাফল',d.passed==null?null:d.passed?'PASS':'FAIL']]);
+  }else if(d.doc==='question'){
+    rows=base.concat([['পরীক্ষা',d.exam],['পরীক্ষা শুরু',dt(d.start)],['পরীক্ষা শেষ',dt(d.end)],['সময়কাল',d.duration!=null?d.duration+' মিনিট':null],['পূর্ণমান',d.full_marks]]);
+  }else if(d.doc==='admit'){
+    rows=base.concat([['পরীক্ষা',d.exam],['পরীক্ষা শুরু',dt(d.start)],['পরীক্ষা শেষ',dt(d.end)],['সময়কাল',d.duration!=null?d.duration+' মিনিট':null],['পূর্ণমান',d.full_marks],['পরীক্ষার্থী',d.name],['কাদের জন্য',d.assigned]]);
+  }else if(d.doc==='answer'){
+    rows=base.concat([['পরীক্ষা',d.exam],['পরীক্ষা শুরু',dt(d.start)],['পরীক্ষা শেষ',dt(d.end)],['সময়কাল',d.duration!=null?d.duration+' মিনিট':null],['পূর্ণমান',d.full_marks],['প্রাপ্ত নম্বর',d.obtained]]);
+  }
   return '<table style="width:100%;margin-top:10px;border-collapse:collapse">'+rows.filter(r=>r[1]!=null&&r[1]!=='').map(r=>'<tr style="border-bottom:1px solid #e5d7a8"><td style="padding:7px 8px 7px 0">'+r[0]+'</td><td><b>'+h(r[1])+'</b></td></tr>').join('')+'</table>';
 };
 window.oeQrDraw=function(x,text,X,Y,S){
   if(!window.qrcode)throw new Error('QR লাইব্রেরি লোড হয়নি, পেজ রিফ্রেশ করুন');
+  if(!text||!/^https?:\/\//i.test(String(text)))throw new Error('যাচাইয়ের URL তৈরি হয়নি; QR তৈরি করা হয়নি');
   qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
-  const q=qrcode(0,'L');q.addData(text);q.make();const n=q.getModuleCount(),m=S/(n+4);
+  const q=qrcode(0,'H');q.addData(String(text));q.make();
+  const n=q.getModuleCount(),quiet=4,m=S/(n+quiet*2);
   x.fillStyle='#fff';x.fillRect(X,Y,S,S);x.fillStyle='#000';
-  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))x.fillRect(X+(c+2)*m,Y+(r+2)*m,m+.3,m+.3);
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c)){
+    const px=Math.round(X+(c+quiet)*m),py=Math.round(Y+(r+quiet)*m);
+    x.fillRect(px,py,Math.ceil(m),Math.ceil(m));
+  }
 };
 </script>
 </head>
@@ -7368,7 +7402,7 @@ ${renderTemplatesEditorCard()}
         const rows=l.map((r,i)=>`<tr><td>${i+1}</td><td style="text-align:left">${esc(r.subject||r.exam_title)}</td><td>${day(r.submitted_at)}</td><td>${tm(new Date(r.submitted_at)-(r.elapsed_seconds||0)*1000)} – ${tm(r.submitted_at)}</td><td><b>${+r.obtained_marks}</b></td><td>${+r.total_marks}</td><td><span style="background:${r.passed?'#15803d':'#b91c1c'};color:#fff;border-radius:9px;padding:1px 8px">${r.passed?'Pass':'Fail'}</span></td></tr>`).join('');
         const box=(h,a)=>`<div style="border:2px solid ${N};border-radius:12px;overflow:hidden"><div style="background:${N};color:#fff;padding:6px 10px;font-weight:700">${h}</div><div style="padding:8px 10px">${a.map(x=>x.join(' : ')).join('<br>')}</div></div>`;
         let link=null; if(oeQrUrl('doc','x')){ try{ link=oeQrUrl('doc',await callStudentRpc('oe_qr_issue',{p_token:state.studentSession.token,p_doc:'result'})); }catch(e){console.warn(e);} }
-        let qr=''; try{ const q=qrcode(0,'M'); qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8']; q.addData(link||oeQrText([['Name',m.full_name],['ID',m.student_id],['Reg',m.reg_no],['Roll',m.roll_no],['Marks',got+'/'+tot],['Result',pass?'PASS':'FAIL']])); q.make(); qr=q.createImgTag(3,0); }catch{}
+        let qr=''; try{ if(!link)throw new Error('যাচাই URL তৈরি হয়নি'); const q=qrcode(0,'H'); qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8']; q.addData(link); q.make(); qr=q.createImgTag(4,0); }catch(e){ console.warn('Result QR:',e); toast('Result QR তৈরি হয়নি: '+(e.message||''),'warning'); }
         const html=`<!doctype html><meta charset="utf-8"><title>Result ${esc(m.student_id||'')}</title><style>*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font:13px sans-serif;color:#111}.s{width:800px;margin:auto;background:#fff}.p{padding:12px 20px}table{width:100%;border-collapse:collapse;text-align:center}td,th{border:1px solid #9aa9c7;padding:5px}th{background:${N};color:#fff}@page{size:A4;margin:5mm}</style>
 <div class="s"><div style="background:${N};color:#fff;text-align:center;padding:18px;border-bottom:8px solid #d4a017;border-radius:0 0 50% 50%/0 0 24px 24px"><div style="font:700 32px serif">🎓 ${brand}</div><i>Learn • Examine • Excel</i>${br.centerName?`<div>📍 ${esc(br.centerName)}</div>`:''}</div>
 <div class="p" style="text-align:center"><div style="display:inline-block;background:${N};color:#fff;border:3px solid #d4a017;border-radius:30px;padding:8px 44px"><div style="font:700 24px serif">🏆 Examination Result</div>Academic Session : ${ses}</div></div>
@@ -11384,7 +11418,7 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
         url=oeQrUrl('doc',c);
       }catch(e){console.warn(e);toast('যাচাই-লিংক তৈরি হয়নি, QR-এ শুধু লেখা থাকবে: '+(e.message||''),'warning');}
     }
-    return {reg,roll,text:url||oeQrText([['Doc',doc],['Name',stu.full_name],['ID',stu.student_id],['Reg',reg],['Roll',roll],['Phone',me.phone||stu.phone],['Exam',exam.title],['Start',st&&fmtDate(st)],['End',en&&fmtDate(en)],['For',stu.student_id?'Only this student':'All eligible students']])};
+    if(!url)throw new Error('Supabase যাচাই URL তৈরি করতে পারেনি; QR তৈরি বন্ধ রাখা হয়েছে।'); return {reg,roll,text:url};
   }
   async function renderAnswerSheetPages(sheet, brand) {
     if (document.fonts && document.fonts.ready) {
@@ -11539,7 +11573,7 @@ const E=Object.assign({},exam);Object.entries(inf.exam||{}).forEach(([k,v])=>{if
 let me={},pic=null;try{me=await rpcCall('oe_my_profile',{p_token:(readJson(LS_STU,null)||{}).token},false)||{};}catch(e){console.warn(e.message);}
 try{const x2=await rpcCall('oe_v2_get_info',{p_token:(readJson(LS_STU,null)||{}).token},false);if(x2&&x2.ok)['guardian','batch','class_name'].forEach(k=>{if(x2[k])me[k]=x2[k];});}catch(e){console.warn(e.message);}
 try{const src=await oePic(stu.student_id||null)||me.photo||stu.photo;if(src){pic=new Image();pic.src=src;await pic.decode();}}catch(e){pic=null;}
-if(sheet._pw==null)sheet._pw=stu.password||me.password||prompt('অ্যাডমিট কার্ডে ছাপার পাসওয়ার্ড/PIN লিখুন (ফাঁকা রাখলে হাতে লেখার জায়গা থাকবে)')||'';
+sheet._pw='';
     const mins=E.duration_minutes,start=E.start_time||inf.started_at,end=E.end_time||inf.expires_at,total=E.total_marks||res.total_marks,pass=E.pass_percentage,sc=(Array.isArray(E.grade_scale)?[...E.grade_scale]:[]).sort((a,b)=>b.min-a.min);
 const ref=String(res.attempt_id||stu.student_id||'-').slice(0,14).toUpperCase(),date=start?fmtDate(start):'—',W=CONTENT_W,X=PAD_X,NAVY='#0b1b3b';
 let cv,x;
@@ -11558,7 +11592,7 @@ const QR=await oeSheetQr(sheet,'Admit Card',E);oeQrDraw(x,QR.text,X+W-156,55,144
 txt(exam.title||'Examination',A4_W/2,246,28,800,NAVY,'center',W);
 txt('Admit No: '+ref,X,286,19,800);txt('Status: ELIGIBLE',X+W,286,19,800,'#047857','right');
 let y=band('পরীক্ষার্থীর তথ্য (Candidate Details)',302);
-const top=y;y=table([['নাম (Name)',stu.full_name],['রোল নম্বর',me.roll_no||stu.roll_no],['Student ID',stu.student_id],['রেজিস্ট্রেশন নং',me.reg_no||stu.reg_no],['ফোন নম্বর',me.phone||stu.phone],['ক্লাস / ব্যাচ',me.class_name||me.batch||stu.class_name||stu.batch||stu.details],['পরীক্ষা কেন্দ্র',brand.centerName],['পাসওয়ার্ড',sheet._pw||'______________']],y,W-230);
+const top=y;y=table([['নাম (Name)',stu.full_name],['রোল নম্বর',me.roll_no||stu.roll_no],['Student ID',stu.student_id],['রেজিস্ট্রেশন নং',me.reg_no||stu.reg_no],['ফোন নম্বর',window.oeQrMaskPhone(me.phone||stu.phone)],['ক্লাস / ব্যাচ',me.class_name||me.batch||stu.class_name||stu.batch||stu.details],['পরীক্ষা কেন্দ্র',brand.centerName]],y,W-230);
 box(X+W-230,top,230,288,'#fff');x.setLineDash([7,5]);x.strokeRect(X+W-205,top+22,180,220);x.setLineDash([]);txt('পাসপোর্ট সাইজ ছবি',X+W-115,top+138,18,700,'#64748b','center');txt('PHOTO',X+W-115,top+270,16,800,NAVY,'center');
 if(pic){x.fillStyle='#fff';x.fillRect(X+W-225,top+5,220,260);x.drawImage(pic,X+W-205,top+22,180,216);}
 y=band('পরীক্ষার সূচি ও পাস নম্বর (Schedule & Marks)',y+22);
@@ -11695,12 +11729,21 @@ if(sheetData.admitOnly)ov.querySelector('[data-a4tab]').parentElement.style.disp
       });
       var body = ov.querySelector('#oe-a4p-body');
       body.innerHTML = '<div style="padding:36px;font-weight:700;color:#1e3a8a;">A4 পেজ ডিজাইন তৈরি হচ্ছে...</div>';
-      if (!cache[activeTab]) {
-        if (activeTab === 'answer') cache[activeTab] = await renderAnswerSheetPages(sheetData, brand);
-        else if (activeTab === 'question') cache[activeTab] = await renderQuestionPaperPages(sheetData, brand);
-        else cache[activeTab] = await renderAdmitCardPage(sheetData, brand);
+      try {
+        if (!cache[activeTab]) {
+          if (activeTab === 'answer') cache[activeTab] = await renderAnswerSheetPages(sheetData, brand);
+          else if (activeTab === 'question') cache[activeTab] = await renderQuestionPaperPages(sheetData, brand);
+          else cache[activeTab] = await renderAdmitCardPage(sheetData, brand);
+        }
+      } catch (err) {
+        console.error('A4 render failed:', err);
+        var msg = (err && err.message) ? err.message : String(err || 'অজানা সমস্যা');
+        body.innerHTML = '<div style="padding:22px;text-align:center;color:#991b1b;background:#fff1f2;border:1px solid #fecdd3;border-radius:12px;font-weight:700;">⚠️ A4 তৈরি করা যায়নি<br><span style="display:block;margin-top:8px;font-size:12px;font-weight:500;overflow-wrap:anywhere;">' + String(msg).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c];}) + '</span><button type="button" id="oe-a4-retry" style="margin-top:14px;background:#1d4ed8;color:white;border:0;border-radius:9px;padding:9px 16px;font-weight:800;">আবার চেষ্টা করুন</button></div>';
+        var retry = body.querySelector('#oe-a4-retry');
+        if (retry) retry.onclick = function(){ delete cache[activeTab]; renderActiveTab(); };
+        return;
       }
-      var pages = cache[activeTab];
+      var pages = cache[activeTab] || [];
       var lbl = activeTab === 'question' ? 'প্রশ্নপত্র' : (activeTab === 'admit' ? 'অ্যাডমিট কার্ড' : 'অ্যানসার শিট');
       ov.querySelector('#oe-a4p-title').innerHTML = '📄 ' + lbl + ' — ' + pages.length + ' A4 পৃষ্ঠা';
       body.innerHTML =
@@ -11748,12 +11791,14 @@ if(sheetData.admitOnly)ov.querySelector('[data-a4tab]').parentElement.style.disp
     }
     ov.querySelector('#oe-a4p-pdf').onclick = async function () {
       if (!cache[activeTab]) await renderActiveTab();
+      if (!cache[activeTab] || !cache[activeTab].length) { showToast('A4 পেজ তৈরি হয়নি। আগে Error ঠিক করুন।', '#dc2626'); return; }
       var fn = getSuffix() + '_' + safeBase + '.pdf';
       triggerDownload(makeCurPdf(), fn);
       showToast('✓ ' + cache[activeTab].length + ' পৃষ্ঠার A4 PDF ডাউনলোড হচ্ছে!', '#059669');
     };
     ov.querySelector('#oe-a4p-wapdf').onclick = async function () {
       if (!cache[activeTab]) await renderActiveTab();
+      if (!cache[activeTab] || !cache[activeTab].length) { showToast('A4 পেজ তৈরি হয়নি। আগে Error ঠিক করুন।', '#dc2626'); return; }
       var fn = getSuffix() + '_' + safeBase + '.pdf';
       var blob = makeCurPdf();
       var f = new File([blob], fn, { type: 'application/pdf' });
@@ -11766,6 +11811,7 @@ if(sheetData.admitOnly)ov.querySelector('[data-a4tab]').parentElement.style.disp
     };
     ov.querySelector('#oe-a4p-allpng').onclick = async function () {
       if (!cache[activeTab]) await renderActiveTab();
+      if (!cache[activeTab] || !cache[activeTab].length) { showToast('A4 পেজ তৈরি হয়নি। আগে Error ঠিক করুন।', '#dc2626'); return; }
       var pages = cache[activeTab];
       for (var i = 0; i < pages.length; i++) {
         triggerDownload(dataUrlToBlob(pages[i].pngUrl, 'image/png'), getSuffix() + '_' + safeBase + '_P' + pages[i].pageNo + '.png');
