@@ -2920,7 +2920,8 @@ NOTIFY pgrst, 'reload schema';
       function writeJson(k, v) {
         try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
       }
-      function toast(msg, type = 'info') {
+      window.toast = toast;
+function toast(msg, type = 'info') {
         const root = document.getElementById('toast-root');
         if (!root) return;
         const colors = {
@@ -7490,7 +7491,19 @@ ${renderTemplatesEditorCard()}
           paintValidation(phoneInput, phoneHint, valid, valid ? '১০ ডিজিট সম্পূর্ণ হয়েছে।' : `${phoneInput.value.length}/10 ডিজিট — ঠিক ১০টি সংখ্যা দিতে হবে।`);
         });
 
-        document.getElementById('ss-submit').onclick = async () => {
+        const dupCheck = async (input, hint, isId) => {
+const v = input.value;
+if (isId ? !/^[A-Z0-9_-]{4,20}$/.test(v) : !/^[0-9]{10}$/.test(v)) return;
+try {
+const r = await callStudentRpc('oe_check_dup', { p_sid: isId ? v : '', p_phone: isId ? '' : v });
+if (input.value !== v) return;
+if (r && (isId ? r.sid : r.phone)) paintValidation(input, hint, false, isId ? 'এই আইডিটি অলরেডি রেজিস্টার আছে' : 'এই ফোন নম্বরটি অলরেডি রেজিস্টার আছে');
+} catch (e) { console.warn('oe_check_dup', e); }
+};
+sidInput.addEventListener('input', () => dupCheck(sidInput, sidHint, true));
+phoneInput.addEventListener('input', () => dupCheck(phoneInput, phoneHint, false));
+
+document.getElementById('ss-submit').onclick = async () => {
           const name = document.getElementById('ss-name').value.trim();
           const studentId = sidInput.value.trim().toUpperCase();
           const phone = normDigits(phoneInput.value.trim()).replace(/\D/g, '');
@@ -9569,8 +9582,8 @@ const push=()=>{if(!pT)pT=setTimeout(()=>{pT=null;send();},2000);};
 const log=m=>{if(!T)return;T.log.push([new Date().toLocaleTimeString(),m]);T.log=T.log.slice(-150);persist();push();};
 async function init(run){const id=run.attemptId;T={id,set:run.exam?.title||'',x:0,c:0,f:0,off:0,fast:0,q:1,n:0,log:[],times:{},ans:{},prev:{...run.answers}};const me=T;let old=readJson('oe_trk_'+id,null);try{const d=await loadDraftDual('trk_'+id);const o=d?.t&&JSON.parse(d.t);if(o&&(!old||o.x>old.x))old=o;}catch{}if(old)Object.assign(me,old);log('পরীক্ষা শুরু / পুনরায় প্রবেশ');}
 function goQ(qid){const r=live();if(!r||!T)return;const i=r.questions.findIndex(q=>String(q.id)===String(qid));if(i>=0&&T.q!==i+1){T.q=i+1;log('প্রশ্ন '+T.q);}}
-async function autoSubmit(){if(busy||!live())return;busy=true;try{log('Auto-Submitted (3 App/Tab Exits)');await send('Auto-Submitted (3 App/Tab Exits)');await submitCurrentExam(true);if(!state.examRun){await send('Auto-Submitted (3 App/Tab Exits)');sendTelegramAlert(`🚨 AUTO-SUBMIT (3 exits): ${esc(state.studentSession?.student?.full_name||'')} — ${esc(T.set)}`,'security');}}finally{busy=false;}}
-function leave(why){if(!live()||!T||away||pickFile||Date.now()-lastX<1800)return;away=true;lastX=Date.now();T.x++;log(`Exit ${T.x}/3: ${why}`);send();if(T.x>=3)return autoSubmit();openModal('⚠️ সতর্কতা',`<p class="p-3 font-bold text-rose-700">${T.x===1?'সতর্কতা ১/৩: পরীক্ষা চলাকালীন অ্যাপ/ট্যাব থেকে বের হওয়া যাবে না। আর ২ বার বের হলে পরীক্ষা অটো-সাবমিট হয়ে যাবে।':'চূড়ান্ত সতর্কতা ২/৩: আর ১ বার বের হলেই আপনার পরীক্ষা সাথে সাথে অটো-সাবমিট হয়ে যাবে।'}</p>`,'<button data-close-modal="1" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">বুঝেছি</button>');}
+async function autoSubmit(){if(busy||!live())return;busy=true;try{log('Auto-Submitted (4 App/Tab Exits)');await send('Auto-Submitted (4 App/Tab Exits)');await submitCurrentExam(true);if(!state.examRun){await send('Auto-Submitted (4 App/Tab Exits)');sendTelegramAlert(`🚨 AUTO-SUBMIT (4 exits): ${esc(state.studentSession?.student?.full_name||'')} — ${esc(T.set)}`,'security');}}finally{busy=false;}}
+function leave(why){if(!live()||!T||away||pickFile||Date.now()-lastX<1800)return;away=true;lastX=Date.now();T.x++;log(`Exit ${T.x}/4: ${why}`);send();if(T.x>=4)return autoSubmit();openModal('⚠️ সতর্কতা',`<p class="p-3 font-bold text-rose-700">${T.x===3?'শেষ সতর্কতা ৩/৩: আর একবার বের হলেই পরীক্ষা অটো-সাবমিট হবে।':`সতর্কতা ${T.x}/৩: পরীক্ষা চলাকালীন অ্যাপ/ট্যাব থেকে বের হবেন না।`}</p>`,'<button data-close-modal="1" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">বুঝেছি</button>');}
 const back=()=>{if(!document.hidden){away=false;pickFile=false;push();}};
 logExamViolation=async(type)=>{if(!live()||!T)return;if(type==='tab_switch')return leave('tab hidden');if(/copy|paste/.test(type)){if(Date.now()-lastC<500)return;lastC=Date.now();T.c++;log('কপি-পেস্ট চেষ্টা');toast('এই পরীক্ষায় কপি-পেস্ট নিষিদ্ধ','warning');}else if(type==='fullscreen_exit'){T.f++;log('Fullscreen exit');}};
 oeHandleRamExit=()=>{};
@@ -9583,8 +9596,8 @@ window.addEventListener('online',()=>{if(live())log('পুনরায় স�
 window.addEventListener('resize',()=>{if(live()&&!document.activeElement?.matches('input,textarea')&&(innerWidth<screen.width*.7||innerHeight<screen.height*.6))log('Split-screen / resize');});
 ['pointerdown','keydown','input','touchstart'].forEach(n=>document.addEventListener(n,e=>{lastAct=Date.now();const el=e.target.closest?.('[data-qid]');if(el)goQ(el.dataset.qid);if(e.target.matches?.('input[type=file]')||e.target.closest?.('label')?.querySelector('input[type=file]'))pickFile=true;},true));
 ['copy','cut','paste','drop','contextmenu'].forEach(n=>document.addEventListener(n,e=>{const r=live();if(r&&r.exam?.block_copy_paste!==false&&e.target.closest?.('input,textarea')){e.preventDefault();logExamViolation('copy');}},true));
-let sec=0;setInterval(()=>{const r=live();if(!r)return;if(!T||T.id!==r.attemptId){init(r);return;}if(T.x>=3)return autoSubmit();if(!document.hidden){T.times[T.q]=(T.times[T.q]||0)+1;const id=r.questions[T.q-1]?.id;T.by=T.by||{};T.by[id]=(T.by[id]||0)+1;}for(const[k,v]of Object.entries(r.answers||{}))if(T.prev[k]!==v){goQ(k);if(!T.prev[k]&&(T.times[T.q]||0)<3)T.fast++;T.prev[k]=v;log('উত্তর: প্রশ্ন '+T.q);}T.n=Object.values(r.answers||{}).filter(Boolean).length;T.ans=Object.fromEntries(r.questions.map((q,i)=>[i+1,r.answers[q.id]||'']).filter(x=>x[1]));if(++sec%9===0)send();},1000);
-const _sub=submitCurrentExam;submitCurrentExam=async(auto)=>{await _sub(auto);if(!state.examRun&&T&&T.x<3){log('সাবমিট');await send('Submitted');}};
+let sec=0;setInterval(()=>{const r=live();if(!r)return;if(!T||T.id!==r.attemptId){init(r);return;}if(T.x>=4)return autoSubmit();if(!document.hidden){T.times[T.q]=(T.times[T.q]||0)+1;const id=r.questions[T.q-1]?.id;T.by=T.by||{};T.by[id]=(T.by[id]||0)+1;}for(const[k,v]of Object.entries(r.answers||{}))if(T.prev[k]!==v){goQ(k);if(!T.prev[k]&&(T.times[T.q]||0)<3)T.fast++;T.prev[k]=v;log('উত্তর: প্রশ্ন '+T.q);}T.n=Object.values(r.answers||{}).filter(Boolean).length;T.ans=Object.fromEntries(r.questions.map((q,i)=>[i+1,r.answers[q.id]||'']).filter(x=>x[1]));if(++sec%9===0)send();},1000);
+const _sub=submitCurrentExam;submitCurrentExam=async(auto)=>{await _sub(auto);if(!state.examRun&&T&&T.x<4){log('সাবমিট');await send('Submitted');}};
 /* exit buttons */
 const go=v=>{closeModal();state.view=v;render();};
 const btn=(txt,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=txt;b.className='px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold';b.onclick=fn;return b;};
@@ -11702,7 +11715,8 @@ sign(y+170);save(2);return out;
       '<button type="button" data-a4tab="admit" style="border:0;border-radius:9px;padding:8px 4px;font-size:12px;font-weight:800;cursor:pointer;">🪪 অ্যাডমিট কার্ড</button>' +
       '</div>' +
       '<div style="background:#fff;padding:8px 10px;border-bottom:1px solid #cbd5e1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;">' +
-      '<button type="button" id="oe-a4p-pdf" style="background:#dc2626;color:#fff;border:0;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:800;cursor:pointer;">📕 A4 PDF ডাউনলোড</button>' +
+      '<button type="button" onclick="oePrintA4()" style="background:#0f172a;color:#fff;border:0;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:800;">🖨️ প্রিন্ট</button>' +
+'<button type="button" id="oe-a4p-pdf" style="background:#dc2626;color:#fff;border:0;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:800;cursor:pointer;">📕 A4 PDF ডাউনলোড</button>' +
       '<button type="button" id="oe-a4p-wapdf" style="background:#059669;color:#fff;border:0;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:800;cursor:pointer;">📲 WhatsApp-এ PDF</button>' +
       '<button type="button" id="oe-a4p-allpng" style="background:#2563eb;color:#fff;border:0;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:800;cursor:pointer;">🖼️ সব PNG</button>' +
       '<button type="button" id="oe-a4p-brand-btn" style="background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-radius:9px;padding:8px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">⚙️ হেডার/নাম</button>' +
@@ -11986,5 +12000,35 @@ async function drawActiveTab() {
 
 </script>
 
+<script>
+(function(){
+window.oePrintA4=function(){
+var body=document.getElementById('oe-a4p-body');
+var pages=body?[].slice.call(body.querySelectorAll('canvas,img')).filter(function(e){return e.offsetWidth>150;}):[];
+if(!pages.length){alert('পেজ এখনও তৈরি হয়নি');return;}
+var box=document.createElement('div');box.id='oe-print';
+pages.forEach(function(p){var i=new Image();i.src=p.tagName==='CANVAS'?p.toDataURL('image/png'):p.src;box.appendChild(i);});
+var st=document.createElement('style');
+st.textContent='#oe-print{display:none}@media print{body>*:not(#oe-print){display:none!important}#oe-print{display:block!important}#oe-print img{width:100%;display:block;page-break-after:always}@page{size:A4;margin:0}}';
+document.body.append(st,box);
+window.addEventListener('afterprint',function(){st.remove();box.remove();},{once:true});
+setTimeout(function(){window.print();},300);
+};
+var hist=new WeakMap();
+function words(v){return (v.trim().match(/\S+/g)||[]).length;}
+function isBroad(e){return e.target&&e.target.matches&&e.target.matches('textarea[data-broad-answer]');}
+window.addEventListener('beforeinput',function(e){
+if(!isBroad(e))return;var now=Date.now();
+var h=(hist.get(e.target)||[]).filter(function(x){return now-x.t<1000;});
+h.push({t:now,v:e.target.value});hist.set(e.target,h);
+},true);
+window.addEventListener('input',function(e){
+if(!isBroad(e))return;var h=hist.get(e.target);if(!h||!h.length)return;
+if(words(e.target.value)-words(h[0].v)>=20){
+e.target.value=h[0].v;e.stopImmediatePropagation();hist.delete(e.target);
+if(window.toast)window.toast('This is copy message','warning');
+}},true);
+})();
+</script>
 </body>
 </html>
