@@ -311,10 +311,12 @@ input:focus,select:focus,textarea:focus{border-color:#6366f1;box-shadow:0 0 0 3p
 /* === QR helper === */
 window.oeQrText=function(pairs){return pairs.filter(p=>p[1]!=null&&p[1]!=='').map(p=>p[0]+': '+p[1]).join('\n');};
 window.oeQrUrl=(k,v)=>/^https?:/.test(location.protocol)?location.origin+location.pathname+'?'+k+'='+encodeURIComponent(v):null;
+window.oeDob=v=>v?String(v).slice(0,10).split('-').reverse().join('-'):null;
+window.oeMask=p=>{const n=String(p||'').replace(/\D/g,'').slice(-10);return n.length===10?'X'+n.slice(1,4)+'XX'+n.slice(6,9)+'X':'';};
 window.oeQrRows=function(d){
   const dt=v=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}):null;
   const h=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-  const rows=[['ছাত্রের নাম',d.name],['ফোন নম্বর',d.phone],['Student ID',d.sid],['রেজিস্ট্রেশন নং',d.reg],['রোল নম্বর',d.roll],['ক্লাস / ব্যাচ',d.class||d.batch],
+  const rows=[['ছাত্রের নাম',d.name],['বাবার নাম',d.guardian],['জন্ম তারিখ',oeDob(d.dob)],['ফোন নম্বর',d.phone],['Student ID',d.sid],['রেজিস্ট্রেশন নং',d.reg],['রোল নম্বর',d.roll],['ক্লাস / ব্যাচ',d.class||d.batch],
     ['পরীক্ষা',d.exam],['বিষয়',d.subject],['পরীক্ষা শুরু',dt(d.start)],['পরীক্ষা শেষ',dt(d.end)],['সময়কাল',d.duration?d.duration+' মিনিট':null],
     ['পূর্ণমান',d.full_marks],['প্রাপ্ত নম্বর',d.obtained],['শতাংশ',d.percentage!=null?d.percentage+'%':null],['ফলাফল',d.passed==null?null:d.passed?'PASS':'FAIL'],['কাদের জন্য',d.assigned]];
   return '<table style="width:100%;margin-top:10px;border-collapse:collapse">'+rows.filter(r=>r[1]!=null&&r[1]!=='').map(r=>'<tr style="border-bottom:1px solid #e5d7a8"><td style="padding:7px 8px 7px 0">'+r[0]+'</td><td><b>'+h(r[1])+'</b></td></tr>').join('')+'</table>';
@@ -7279,8 +7281,10 @@ ${renderTemplatesEditorCard()}
         const d=document.createElement('div'); d.className='space-y-3';
         d.innerHTML=`<label class="block text-xs font-bold">ব্যাচ (কোচিং)<select data-f="batch" class="${c}">${o([])}</select></label>
         <label class="block text-xs font-bold">অথবা ক্লাস (স্কুল)<select data-f="class_name" class="${c}">${o([...Array(12)].map((_,i)=>'Class '+(i+1)))}</select></label>
-        <label class="block text-xs font-bold">বাবার নাম<input data-f="guardian" maxlength="100" class="${c}"></label>
+        <label class="block text-xs font-bold">জন্ম তারিখ *<input type="date" data-f="dob" class="${c}"></label>
+          <label class="block text-xs font-bold">বাবার নাম<input data-f="guardian" maxlength="100" class="${c}"></label>
         <label class="block text-xs font-bold">ছবি * (পরে শুধু অ্যাডমিন বদলাতে পারবেন)<input type="file" accept="image/*" data-photo class="${c}"></label><img data-prev class="hidden w-24 h-28 object-cover rounded-lg border">`;
+        if(afterId!=='ss-details') d.querySelector('[data-f="dob"]').closest('label').remove();
         at.closest('div').after(d);
         oeWire(d);
         d.querySelector('[data-photo]').onchange=async e=>{ try{ oeDraft.photo=await oePhoto(e.target.files[0]); const p=d.querySelector('[data-prev]'); p.src=oeDraft.photo; p.classList.remove('hidden'); }catch{ toast('ছবিটি পড়া যায়নি।','error'); } };
@@ -7321,7 +7325,9 @@ ${renderTemplatesEditorCard()}
             await callStudentRpc('oe_set_my_photo',{p_token:d.token,p_photo:photo});
             try{ await getAdminClient()?.rpc('oe_photo',{p_token:d.token,p_sid:null,p_photo:photo}); }catch(e){ console.warn(e); }
           }
-          await oeSaveInfo(d.token,info);
+          const {dob,...rest}=info;
+          await oeSaveInfo(d.token,rest);
+          await callStudentRpc('oe_set_personal',{p_token:d.token,p_dob:dob||null,p_guardian:rest.guardian||null});
         }catch(first){
           // Approval বাকি থাকলে লগইন হয় না, তখন এই পথ
           try{ const r=await callStudentRpc('oe_save_new_profile',{p_student_id:sid,p_pin:String(pin),p_data:oeDraft}); if(!r?.ok) throw new Error(r?.message||'unknown'); }
@@ -7334,7 +7340,23 @@ ${renderTemplatesEditorCard()}
       async function oeLoadMe(){
         try{ oeMe=await callStudentRpc('oe_my_profile',{p_token:state.studentSession.token});
           try{ const x=await callStudentRpc('oe_v2_get_info',{p_token:state.studentSession.token}); if(x?.ok) ['guardian','batch','class_name'].forEach(k=>{ if(x[k]) oeMe[k]=x[k]; }); }catch(e){ console.warn(e.message); }
-          const ph=await oePic(null,oeMe?.photo); if(ph) oeMe={...oeMe,photo:ph}; renderHeaderOnly(); }catch(e){ console.warn(e.message); }
+          const ph=await oePic(null,oeMe?.photo); if(ph) oeMe={...oeMe,photo:ph}; renderHeaderOnly(); oeAskPersonal(); }catch(e){ console.warn(e.message); }
+      }
+      function oeAskPersonal(){
+        if(!oeMe?.ok||(oeMe.dob&&oeMe.guardian)||document.getElementById('oe-pd')||state.view!=='student_dash') return;
+        const d=document.createElement('div'); d.id='oe-pd'; d.style.cssText='position:fixed;inset:0;z-index:99990;background:rgba(15,23,42,.75);display:flex;align-items:center;justify-content:center;padding:16px';
+        const c='width:100%;padding:11px;margin:4px 0 10px;border:1px solid #cbd5e1;border-radius:10px';
+        d.innerHTML=`<div style="background:#fff;border-radius:16px;padding:18px;width:100%;max-width:360px;color:#0f172a"><b>আপনার তথ্য দিন</b><p style="font-size:12px;margin:6px 0 10px">একবার সেভ হলে পরে শুধু অ্যাডমিন বদলাতে পারবেন।</p>
+          <label style="font-size:12px;font-weight:700">জন্ম তারিখ<input type="date" id="oe-pd-d" value="${esc(oeMe.dob||'')}" ${oeMe.dob?'disabled':''} style="${c}"></label>
+          <label style="font-size:12px;font-weight:700">বাবার নাম<input id="oe-pd-g" maxlength="100" value="${esc(oeMe.guardian||'')}" ${oeMe.guardian?'disabled':''} style="${c}"></label>
+          <button type="button" id="oe-pd-s" style="width:100%;padding:12px;border-radius:10px;background:#1d4ed8;color:#fff;font-weight:800">সেভ করুন</button></div>`;
+        document.body.appendChild(d);
+        d.querySelector('#oe-pd-s').onclick=async()=>{
+          const dob=d.querySelector('#oe-pd-d').value, g=d.querySelector('#oe-pd-g').value.trim();
+          if(!dob||!g) return toast('জন্ম তারিখ ও বাবার নাম দুটোই দিন।','warning');
+          try{ const r=await callStudentRpc('oe_set_personal',{p_token:state.studentSession.token,p_dob:dob,p_guardian:g}); if(!r?.ok) throw new Error(r?.message||'সেভ হয়নি');
+            oeMe={...oeMe,dob,guardian:g}; d.remove(); toast('সেভ হয়েছে ✓','success'); }catch(e){ d.remove(); toast(e.message||'সেভ হয়নি','error'); }
+        };
       }
       function oeAvatar(){
         if(!state.studentSession?.token) return '';
@@ -7344,7 +7366,7 @@ ${renderTemplatesEditorCard()}
       async function oeProfile(){
         await oeLoadMe(); const m=oeMe; if(!m?.ok) return toast('প্রোফাইল লোড হয়নি।','error');
         openModal('আমার প্রোফাইল',`<div class="text-sm">${m.photo?`<img src="${esc(m.photo)}" class="w-24 h-28 object-cover rounded-xl mx-auto mb-3">`:'<input type="file" accept="image/*" id="oe-once" class="mb-3"><p class="text-xs mb-2">ছবি একবারই দেওয়া যাবে।</p>'}
-          ${oeRows([['নাম',m.full_name],['রোল',m.roll_no],['Student ID',m.student_id],['রেজিস্ট্রেশন নং',m.reg_no],['ফোন',m.phone],['বাবার নাম',m.guardian],['ব্যাচ',m.batch],['ক্লাস',m.class_name],['PIN / পাসওয়ার্ড',sessionStorage.getItem('oe_pin')||'আবার লগইন করলে দেখা যাবে']])}</div>`,
+          ${oeRows([['নাম',m.full_name],['রোল',m.roll_no],['Student ID',m.student_id],['রেজিস্ট্রেশন নং',m.reg_no],['ফোন',m.phone],['বাবার নাম',m.guardian],['জন্ম তারিখ',oeDob(m.dob)],['ব্যাচ',m.batch],['ক্লাস',m.class_name],['PIN / পাসওয়ার্ড',sessionStorage.getItem('oe_pin')||'আবার লগইন করলে দেখা যাবে']])}</div>`,
           '<button type="button" data-oe="result" class="px-4 py-2.5 rounded-xl bg-blue-800 text-white text-xs font-bold">আমার রেজাল্ট</button>','max-w-sm');
         if((!m.batch && !m.class_name) || !m.guardian){
           const mark=document.createElement('span'); mark.id='oe-mark'; const host=document.createElement('div'); host.appendChild(mark);
@@ -7372,7 +7394,7 @@ ${renderTemplatesEditorCard()}
         const html=`<!doctype html><meta charset="utf-8"><title>Result ${esc(m.student_id||'')}</title><style>*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font:13px sans-serif;color:#111}.s{width:800px;margin:auto;background:#fff}.p{padding:12px 20px}table{width:100%;border-collapse:collapse;text-align:center}td,th{border:1px solid #9aa9c7;padding:5px}th{background:${N};color:#fff}@page{size:A4;margin:5mm}</style>
 <div class="s"><div style="background:${N};color:#fff;text-align:center;padding:18px;border-bottom:8px solid #d4a017;border-radius:0 0 50% 50%/0 0 24px 24px"><div style="font:700 32px serif">🎓 ${brand}</div><i>Learn • Examine • Excel</i>${br.centerName?`<div>📍 ${esc(br.centerName)}</div>`:''}</div>
 <div class="p" style="text-align:center"><div style="display:inline-block;background:${N};color:#fff;border:3px solid #d4a017;border-radius:30px;padding:8px 44px"><div style="font:700 24px serif">🏆 Examination Result</div>Academic Session : ${ses}</div></div>
-<div class="p"><div style="border:2px solid #7d93c4;border-radius:12px;padding:12px;display:flex;gap:16px;justify-content:space-between;align-items:center"><div style="line-height:1.9;font-size:15px">${[['Student Name',m.full_name],['Student ID',m.student_id],['Registration No',m.reg_no],['Roll Number',m.roll_no],m.class_name?['Class',m.class_name]:['Batch',m.batch],['Session',ses]].map(([k,v])=>`<b style="color:${N};display:inline-block;width:140px">${k}</b>: <b>${esc(String(v||'—'))}</b>`).join('<br>')}</div><img src="${esc(m.photo||'')}" width="130" height="156" style="border:2px solid ${N};border-radius:8px;object-fit:cover"><div style="text-align:center">${qr}<div style="background:#15803d;color:#fff;border-radius:16px;padding:4px 14px;font-weight:700;margin-top:6px">✔ Verified</div></div></div></div>
+<div class="p"><div style="border:2px solid #7d93c4;border-radius:12px;padding:12px;display:flex;gap:16px;justify-content:space-between;align-items:center"><div style="line-height:1.9;font-size:15px">${[['Student Name',m.full_name],["Father's Name",m.guardian],['Date of Birth',oeDob(m.dob)],['Student ID',m.student_id],['Registration No',m.reg_no],['Roll Number',m.roll_no],m.class_name?['Class',m.class_name]:['Batch',m.batch],['Session',ses]].map(([k,v])=>`<b style="color:${N};display:inline-block;width:140px">${k}</b>: <b>${esc(String(v||'—'))}</b>`).join('<br>')}</div><img src="${esc(m.photo||'')}" width="130" height="156" style="border:2px solid ${N};border-radius:8px;object-fit:cover"><div style="text-align:center">${qr}<div style="background:#15803d;color:#fff;border-radius:16px;padding:4px 14px;font-weight:700;margin-top:6px">✔ Verified</div></div></div></div>
 <div class="p"><h3 style="background:${N};color:#fff;display:inline-block;padding:6px 30px;border-radius:20px;margin:0 0 8px">📖 Subject-wise Result</h3><table><tr>${['#','Subject Name','Exam Date','Exam Time','Marks Obtained','Full Marks','Status'].map(h=>`<th>${h}</th>`).join('')}</tr>${rows}</table></div>
 <div class="p" style="display:grid;grid-template-columns:1fr .8fr 1fr;gap:14px">${box('📊 Result Summary',[['Total Marks',tot],['Obtained Marks',got],['Percentage',`<b style="font-size:22px;color:${N}">${tot?(got*100/tot).toFixed(2):0}%</b>`]])}<div style="background:${N};color:#fff;border-radius:14px;text-align:center;padding:18px;font-size:20px">Result<br><b style="color:#facc15;font-size:28px">${pass?'PASSED':'FAILED'}</b><br>★</div>${box('📅 Exam Schedule',[['Start Date',day(l[0].submitted_at)],['End Date',day(l.at(-1).submitted_at)],['Total Subjects',l.length]])}</div>
 <div class="p" style="display:flex;justify-content:space-between;text-align:center;margin-top:26px"><div style="border-top:1px solid;width:220px">Controller of Examinations</div><i style="font:italic 20px cursive;color:${N}">Keep Learning...<br>Keep Growing...</i><div style="border-top:1px solid;width:220px">Principal</div></div>
@@ -9578,7 +9600,8 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
         const cv=document.createElement('canvas');cv.width=1536;cv.height=1024;const x=cv.getContext('2d');x.drawImage(img,0,0,1536,1024);x.textAlign='center';
         const put=(t,X,Y,s,w,c='#0b1b3b')=>{x.font=`700 ${s}px 'Hind Siliguri',sans-serif`;x.fillStyle=c;x.fillText(t,X,Y,w);};
         put(d.name,770,470,66,600);
-        put(d.exam.includes('পূর্ণমান')?d.exam:`${d.exam} — পূর্ণমান ${Number(d.total)}`,768,560,34,720);
+        put([d.guardian?'পিতা: '+d.guardian:'',d.dob?'জন্ম তারিখ: '+oeDob(d.dob):''].filter(Boolean).join('   •   '),768,531,22,700);
+        put(d.exam.includes('পূর্ণমান')?d.exam:`${d.exam} — পূর্ণমান ${Number(d.total)}`,768,566,32,720);
         put(`${Number(d.obtained)}/${Number(d.total)}`,482,686,44,160,'#fff');
         put(`${Number(d.percentage)}%`,830,686,44,185,'#fff');
         put(d.grade,1153,686,46,90,'#fff');
@@ -9609,8 +9632,7 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
           const d=await callStudentRpc('verify_certificate',{p_code:code});
           let admin=false;try{admin=!!(await getAdminClient().auth.getSession()).data.session;}catch{}
           let more=null;try{more=await callStudentRpc('oe_qr_get',{p_code:code});}catch(e){console.warn(e);}
-          const rows=d.found?[['ছাত্রের নাম',d.name],['Certificate ID',d.code],['পরীক্ষা',d.exam],['পূর্ণমান',d.total],['প্রাপ্ত নম্বর',d.obtained],['শতাংশ',d.percentage+'%'],['গ্রেড',d.grade],['ফলাফল',d.passed?'PASS':'FAIL'],['প্রদানের তারিখ',day(d.issued_at)],['Issued By','Papai Biswas'],['পদবি','পরীক্ষা নিয়ন্ত্রক']]:[['Certificate ID',code]];
-          const b=box(`<h2 style="font-size:24px;font-weight:800;color:${d.valid?'#047857':'#be123c'}">${d.valid?'✅ VALID সার্টিফিকেট':'❌ INVALID সার্টিফিকেট'}</h2>${more?.found?oeQrRows(more):''}<table style="width:100%;margin-top:10px">${rows.map(([k,v])=>`<tr style="border-bottom:1px solid #e5d7a8"><td style="padding:7px 0">${esc(k)}</td><td><b>${esc(String(v))}</b></td></tr>`).join('')}</table>${admin&&d.found?`<button data-r style="${btn}">অ্যাডমিন: বাতিল / পুনর্বহাল</button>`:''}`);
+          const b=box(`<h2 style="font-size:24px;font-weight:800;color:${d.valid?'#047857':'#be123c'}">${d.valid?'✅ VALID সার্টিফিকেট':'❌ INVALID সার্টিফিকেট'}</h2>${more?.found?oeQrRows(more):''}${admin&&d.found?`<button data-r style="${btn}">অ্যাডমিন: বাতিল / পুনর্বহাল</button>`:''}`);
           const r=b.querySelector('[data-r]');
           if(r)r.onclick=async()=>{const rev=confirm('OK = বাতিল করুন, Cancel = পুনর্বহাল করুন');const {error}=await getAdminClient().rpc('admin_set_certificate_revoked',{p_code:d.code,p_revoked:rev});if(error)return toast(error.message,'error');window.oeVerify(d.code);};
         }catch(e){box('যাচাই করা যায়নি (এটি INVALID বোঝায় না)। ইন্টারনেট দেখে আবার চেষ্টা করুন।<br>'+esc(e.message||''));}
@@ -9644,8 +9666,9 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
         // student card
         box('#fff',24,296,1066,262,14,'#9fb3dd');
         const info=[['Student Name',d.name],['Student ID',d.sid],['Registration No',d.reg],['Roll Number',d.roll]];
+        info.splice(1,0,["Father's Name",d.guardian],['Date of Birth',oeDob(d.dob)]);
         if(d.class_name)info.push(['Class',d.class_name]); if(d.batch)info.push(['Batch',d.batch]);
-        info.forEach(([k,v],i)=>{const y=340+i*40;tx(k,46,y,23);tx(':',258,y,23);tx(String(v??'—'),294,y,23,'#111','left',270);});
+        info.forEach(([k,v],i)=>{const y=328+i*Math.min(40,224/(info.length-1));tx(k,46,y,20);tx(':',258,y,20);tx(String(v??'—'),294,y,20,'#111','left',270);});
         box(N,576,316,2,222);box('#e8eefb',624,314,208,230,8,N);
         const own=await oePic(d.sid);if(own)d.photo=own;
         if(d.photo){const p=new Image();p.src=d.photo;await p.decode();x.drawImage(p,628,318,200,222);}else tx('ছবি',728,438,28,'#7386ad','center');
@@ -9686,7 +9709,7 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
           if(!d||!d.rows.length){ov('<h2 style="color:#be123c;font-weight:800">❌ INVALID মার্কশিট</h2>');return;}
           const cv=await draw(d),u=cv.toDataURL('image/jpeg',0.93);
           let more=null;try{more=await callStudentRpc('oe_qr_get',{p_code:code});}catch(e){console.warn(e);}
-          const b=ov(`<h2 style="color:#047857;font-weight:800">✅ VALID — ডেটাবেসে যাচাই করা</h2>${more?.found?oeQrRows(more):''}<img src="${u}" style="width:100%"><button data-p style="${B}">PNG ডাউনলোড</button><button data-f style="${B}">PDF ডাউনলোড</button>`);
+          const b=ov(`<h2 style="color:#047857;font-weight:800">✅ VALID — ডেটাবেসে যাচাই করা</h2><img src="${u}" style="width:100%"><button data-p style="${B}">PNG ডাউনলোড</button><button data-f style="${B}">PDF ডাউনলোড</button>`);
           b.querySelector('[data-p]').onclick=()=>cv.toBlob(l=>{const a=document.createElement('a');a.href=URL.createObjectURL(l);a.download=d.code+'.png';document.body.appendChild(a);a.click();a.remove();});
           b.querySelector('[data-f]').onclick=()=>{const p=new window.jspdf.jsPDF({unit:'mm',format:'a4'});p.addImage(u,'JPEG',0,0,210,297);p.save(d.code+'.pdf');};
         }catch(e){ov('খোলা যায়নি: '+esc(e.message||''));}
@@ -9709,18 +9732,16 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
       })();
 
 (async function boot() {
-        const dc=new URLSearchParams(location.search).get('doc');
+        const dc=new URLSearchParams(location.search).get('doc')||new URLSearchParams(location.search).get('marksheet');
         if(dc){
           const show=h=>{document.body.innerHTML='<div style="min-height:100vh;background:#0b1b3b;padding:14px"><div style="max-width:720px;margin:auto;background:#fffdf5;color:#0b1b3b;border:3px solid #d4a017;border-radius:14px;padding:16px">'+h+'</div></div>';};
           show('যাচাই করা হচ্ছে…');
           try{const d=await callStudentRpc('oe_qr_get',{p_code:dc});
-            const T={admit:'অ্যাডমিট কার্ড',question:'প্রশ্নপত্র',answer:'উত্তরপত্র',result:'রেজাল্ট'};
-            show(d?.found?'<h2 style="font-size:22px;font-weight:800;color:#047857">✅ VALID '+(T[d.doc]||'ডকুমেন্ট')+'</h2>'+oeQrRows(d):'<h2 style="font-size:22px;font-weight:800;color:#be123c">❌ INVALID ডকুমেন্ট</h2>');
+            const T={marksheet:'রেজাল্ট',certificate:'সার্টিফিকেট',admit:'অ্যাডমিট কার্ড',question:'প্রশ্নপত্র',answer:'উত্তরপত্র',result:'রেজাল্ট'};
+            show(d?.found&&d.valid!==false?'<h2 style="font-size:22px;font-weight:800;color:#047857">✅ VALID '+(T[d.doc]||'ডকুমেন্ট')+'</h2>'+oeQrRows(d):'<h2 style="font-size:22px;font-weight:800;color:#be123c">❌ INVALID ডকুমেন্ট</h2>');
           }catch(e){show('যাচাই করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।');}
           return;
         }
-        const mc=new URLSearchParams(location.search).get('marksheet');
-        if(mc){window.oeMsView(mc);return;}
         const vc=new URLSearchParams(location.search).get('verify');
         if(vc){window.oeVerify(vc);return;}
         render();
@@ -11384,7 +11405,7 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
         url=oeQrUrl('doc',c);
       }catch(e){console.warn(e);toast('যাচাই-লিংক তৈরি হয়নি, QR-এ শুধু লেখা থাকবে: '+(e.message||''),'warning');}
     }
-    return {reg,roll,text:url||oeQrText([['Doc',doc],['Name',stu.full_name],['ID',stu.student_id],['Reg',reg],['Roll',roll],['Phone',me.phone||stu.phone],['Exam',exam.title],['Start',st&&fmtDate(st)],['End',en&&fmtDate(en)],['For',stu.student_id?'Only this student':'All eligible students']])};
+    return {reg,roll,guardian:me.guardian,dob:oeDob(me.dob),text:url||oeQrText([['Doc',doc],['Name',stu.full_name],['ID',stu.student_id],['Reg',reg],['Roll',roll],['Father',me.guardian],['DOB',oeDob(me.dob)],['Phone',oeMask(me.phone||stu.phone)],['Exam',exam.title],['Start',st&&fmtDate(st)],['End',en&&fmtDate(en)],['For',stu.student_id?'Only this student':'All eligible students']])};
   }
   async function renderAnswerSheetPages(sheet, brand) {
     if (document.fonts && document.fonts.ready) {
@@ -11399,7 +11420,7 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
     mCv.width = A4_W; mCv.height = A4_H;
     var mCtx = mCv.getContext('2d');
 
-    var p1Start = PAD_TOP + 158 + 16 + (34 + 4 * 44 + 16) + (78 + 18);
+    var p1Start = PAD_TOP + 158 + 16 + (34 + 6 * 44 + 16) + (78 + 18);
     var pNextStart = PAD_TOP + 54;
 
     var pages = [], cur = [], curY = p1Start, curHasLong = false, curH = A4_H;
@@ -11435,6 +11456,8 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
           ['পরীক্ষার্থীর নাম', stu.full_name || '—'],
           ['রোল / Student ID', stu.student_id || '—'],
         ['রেজিস্ট্রেশন নং', QR.reg || '—'],
+          ['বাবার নাম', QR.guardian || '—'],
+          ['জন্ম তারিখ', QR.dob || '—'],
         ['রোল নম্বর', QR.roll || '—'],
           ['ফোন / ব্যাচ', stu.phone || stu.details || '—'],
           ['জমার তারিখ ও সময়', fmtDate(res.submitted_at)],
@@ -11472,7 +11495,7 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
     var mCtx = mCv.getContext('2d');
 
     var instH = 74;
-    var p1Start = PAD_TOP + 158 + 16 + (34 + 3 * 44 + 16) + (instH + 16);
+    var p1Start = PAD_TOP + 158 + 16 + (34 + 5 * 44 + 16) + (instH + 16);
     var pNextStart = PAD_TOP + 54;
 
     var pages = [], cur = [], curY = p1Start, curH = A4_H;
@@ -11504,6 +11527,8 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
           ['পরীক্ষার্থীর নাম', stu.full_name || '________________________'],
           ['রোল / Student ID', stu.student_id || '________________'],
         ['রেজিস্ট্রেশন নং', QR.reg || '—'],
+          ['বাবার নাম', QR.guardian || '—'],
+          ['জন্ম তারিখ', QR.dob || '—'],
         ['রোল নম্বর', QR.roll || '—'],
           ['মোট প্রশ্ন / পূর্ণমান', qs.length + ' টি  /  ' + fmtNum(res.total_marks || totalM) + ' নম্বর'],
           ['সময় (Duration)', (exam.duration_minutes || 30) + ' মিনিট'],
@@ -11539,7 +11564,6 @@ const E=Object.assign({},exam);Object.entries(inf.exam||{}).forEach(([k,v])=>{if
 let me={},pic=null;try{me=await rpcCall('oe_my_profile',{p_token:(readJson(LS_STU,null)||{}).token},false)||{};}catch(e){console.warn(e.message);}
 try{const x2=await rpcCall('oe_v2_get_info',{p_token:(readJson(LS_STU,null)||{}).token},false);if(x2&&x2.ok)['guardian','batch','class_name'].forEach(k=>{if(x2[k])me[k]=x2[k];});}catch(e){console.warn(e.message);}
 try{const src=await oePic(stu.student_id||null)||me.photo||stu.photo;if(src){pic=new Image();pic.src=src;await pic.decode();}}catch(e){pic=null;}
-if(sheet._pw==null)sheet._pw=stu.password||me.password||prompt('অ্যাডমিট কার্ডে ছাপার পাসওয়ার্ড/PIN লিখুন (ফাঁকা রাখলে হাতে লেখার জায়গা থাকবে)')||'';
     const mins=E.duration_minutes,start=E.start_time||inf.started_at,end=E.end_time||inf.expires_at,total=E.total_marks||res.total_marks,pass=E.pass_percentage,sc=(Array.isArray(E.grade_scale)?[...E.grade_scale]:[]).sort((a,b)=>b.min-a.min);
 const ref=String(res.attempt_id||stu.student_id||'-').slice(0,14).toUpperCase(),date=start?fmtDate(start):'—',W=CONTENT_W,X=PAD_X,NAVY='#0b1b3b';
 let cv,x;
@@ -11547,7 +11571,7 @@ const page=()=>{cv=document.createElement('canvas');cv.width=A4_W;cv.height=A4_H
 const txt=(s,px,py,size,w,color,align,max)=>{x.font=w+' '+size+'px '+FONT;x.fillStyle=color||NAVY;x.textAlign=align||'left';x.fillText(String(s),px,py,max);x.textAlign='left';};
 const box=(px,py,w,h,fill)=>{if(fill){x.fillStyle=fill;x.fillRect(px,py,w,h);}x.strokeStyle='#475569';x.lineWidth=1.4;x.strokeRect(px,py,w,h);};
 const band=(t,y)=>{box(X,y,W,42,NAVY);txt(t,X+16,y+28,20,800,'#fff');return y+42;};
-const table=(rows,y,w)=>{rows.forEach(r=>{box(X,y,270,48,'#eef2ff');box(X+270,y,w-270,48,'#fff');txt(r[0],X+14,y+31,18,700,'#334155');txt(r[1]||'—',X+286,y+32,21,800,NAVY,'left',w-300);y+=48;});return y;};
+const table=(rows,y,w,h=48)=>{rows.forEach(r=>{box(X,y,270,h,'#eef2ff');box(X+270,y,w-270,h,'#fff');txt(r[0],X+14,y+h-17,18,700,'#334155');txt(r[1]||'—',X+286,y+h-16,21,800,NAVY,'left',w-300);y+=h;});return y;};
 const sign=(y)=>{['পরীক্ষার্থীর স্বাক্ষর','পরিদর্শকের স্বাক্ষর','পরীক্ষা নিয়ন্ত্রক: '+(brand.examinerName||'')].forEach((s,i)=>{const px=X+i*W/3+20;x.beginPath();x.moveTo(px,y);x.lineTo(px+W/3-40,y);x.strokeStyle=NAVY;x.stroke();txt(s,px+(W/3-40)/2,y+28,17,700,NAVY,'center',W/3-30);});};
 const out=[],save=n=>{drawFooter(x,brand,n,2,A4_H);out.push({pageNo:n,w:A4_W,h:A4_H,pngUrl:cv.toDataURL('image/png'),jpgBytes:dataUrlToBytes(cv.toDataURL('image/jpeg',0.92))});};
 page();
@@ -11558,7 +11582,7 @@ const QR=await oeSheetQr(sheet,'Admit Card',E);oeQrDraw(x,QR.text,X+W-156,55,144
 txt(exam.title||'Examination',A4_W/2,246,28,800,NAVY,'center',W);
 txt('Admit No: '+ref,X,286,19,800);txt('Status: ELIGIBLE',X+W,286,19,800,'#047857','right');
 let y=band('পরীক্ষার্থীর তথ্য (Candidate Details)',302);
-const top=y;y=table([['নাম (Name)',stu.full_name],['রোল নম্বর',me.roll_no||stu.roll_no],['Student ID',stu.student_id],['রেজিস্ট্রেশন নং',me.reg_no||stu.reg_no],['ফোন নম্বর',me.phone||stu.phone],['ক্লাস / ব্যাচ',me.class_name||me.batch||stu.class_name||stu.batch||stu.details],['পরীক্ষা কেন্দ্র',brand.centerName],['পাসওয়ার্ড',sheet._pw||'______________']],y,W-230);
+const top=y;y=table([['নাম (Name)',stu.full_name],['বাবার নাম',me.guardian],['জন্ম তারিখ',oeDob(me.dob)],['রোল নম্বর',me.roll_no||stu.roll_no],['Student ID',stu.student_id],['রেজিস্ট্রেশন নং',me.reg_no||stu.reg_no],['ফোন নম্বর',me.phone||stu.phone],['ক্লাস / ব্যাচ',me.class_name||me.batch||stu.class_name||stu.batch||stu.details],['পরীক্ষা কেন্দ্র',brand.centerName]],y,W-230,43);
 box(X+W-230,top,230,288,'#fff');x.setLineDash([7,5]);x.strokeRect(X+W-205,top+22,180,220);x.setLineDash([]);txt('পাসপোর্ট সাইজ ছবি',X+W-115,top+138,18,700,'#64748b','center');txt('PHOTO',X+W-115,top+270,16,800,NAVY,'center');
 if(pic){x.fillStyle='#fff';x.fillRect(X+W-225,top+5,220,260);x.drawImage(pic,X+W-205,top+22,180,216);}
 y=band('পরীক্ষার সূচি ও পাস নম্বর (Schedule & Marks)',y+22);
