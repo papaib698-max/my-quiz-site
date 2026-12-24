@@ -46,7 +46,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <!-- QRCode Generator for QR Exam Entry -->
-  <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" onerror="var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';document.head.appendChild(s)" crossorigin="anonymous"></script>
   <!-- Supabase JS SDK v2 (Admin Auth & direct authenticated fallback queries ONLY) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -309,6 +309,13 @@ input:focus,select:focus,textarea:focus{border-color:#6366f1;box-shadow:0 0 0 3p
 </style>
 <script>
 /* === QR helper === */
+window.oeDupErr=function(msg,phoneId,sidId){ msg=String(msg||'');
+let id,text; if(/অলরেডি রেজিস্টার|PHONE_EXISTS|এই ফোন নম্বর/.test(msg)){ id=phoneId; text='ফোন নাম্বার অলরেডি রেজিস্টার আছে'; }
+else if(/students_student_id_key|Student ID (ইতিমধ্যেই|অন্য একজন)|STUDENT_ID_EXISTS/.test(msg)){ id=sidId; text='Student ID অলরেডি রেজিস্টার আছে'; }
+const el=id&&document.getElementById(id); if(!el) return false;
+document.getElementById(id+'-dup')?.remove();
+const p=document.createElement('p'); p.id=id+'-dup'; p.textContent=text; p.style.cssText='color:#dc2626;font-weight:800;font-size:13px;margin-top:4px';
+el.style.borderColor='#dc2626'; el.after(p); el.addEventListener('input',()=>{ p.remove(); el.style.borderColor=''; },{once:true}); el.scrollIntoView({block:'center'}); el.focus(); return true; };
 window.oeQrText=function(pairs){return pairs.filter(p=>p[1]!=null&&p[1]!=='').map(p=>p[0]+': '+p[1]).join('\n');};
 window.oeQrUrl=(k,v)=>/^https?:/.test(location.protocol)?location.origin+location.pathname+'?'+k+'='+encodeURIComponent(v):null;
 window.oeDob=v=>v?String(v).slice(0,10).split('-').reverse().join('-'):null;
@@ -322,7 +329,7 @@ window.oeQrRows=function(d){
   return '<table style="width:100%;margin-top:10px;border-collapse:collapse">'+rows.filter(r=>r[1]!=null&&r[1]!=='').map(r=>'<tr style="border-bottom:1px solid #e5d7a8"><td style="padding:7px 8px 7px 0">'+r[0]+'</td><td><b>'+h(r[1])+'</b></td></tr>').join('')+'</table>';
 };
 window.oeQrDraw=function(x,text,X,Y,S){
-  if(!window.qrcode)throw new Error('QR লাইব্রেরি লোড হয়নি, পেজ রিফ্রেশ করুন');
+  if(!window.qrcode){ console.warn('QR library missing'); return; }
   qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
   const q=qrcode(0,'L');q.addData(text);q.make();const n=q.getModuleCount(),m=Math.max(1,Math.floor(S/(n+4))),o=Math.floor((S-n*m)/2);
   x.fillStyle='#fff';x.fillRect(X,Y,S,S);x.fillStyle='#000';
@@ -4405,6 +4412,7 @@ document.body.appendChild(o);
 const [ok, no] = o.querySelectorAll('button');
 ok.onclick = () => { const c = normDigits(o.querySelector('input').value.trim()); if (/^\d{6}$/.test(c)) { o.remove(); done({p_otp_id:d.id,p_code:c}); } };
 no.onclick = () => { o.remove(); done(null); };
+if (purpose === 'signup') { const s=document.createElement('button'); s.type='button'; s.textContent='আমার টেলিগ্রাম নেই (অ্যাডমিন অ্যাক্টিভ করবেন)'; s.style.cssText='padding:11px;border-radius:10px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;font-weight:800'; s.onclick=()=>{ o.remove(); done({skip:true}); }; o.firstElementChild.appendChild(s); }
 });
 }
 async function oeOtpLogin() {
@@ -7310,7 +7318,7 @@ ${renderTemplatesEditorCard()}
         <label class="block text-xs font-bold">জন্ম তারিখ *<input type="date" data-f="dob" class="${c}"></label>
           <label class="block text-xs font-bold">বাবার নাম<input data-f="guardian" maxlength="100" class="${c}"></label>
         <label class="block text-xs font-bold">ছবি * (পরে শুধু অ্যাডমিন বদলাতে পারবেন)<input type="file" accept="image/*" data-photo class="${c}"></label><img data-prev class="hidden w-24 h-28 object-cover rounded-lg border">`;
-        if(afterId!=='ss-details') d.querySelector('[data-f="dob"]').closest('label').remove();
+        if(afterId!=='ss-details' && afterId!=='ms-det') d.querySelector('[data-f="dob"]').closest('label').remove();
         at.closest('div').after(d);
         oeWire(d);
         d.querySelector('[data-photo]').onchange=async e=>{ try{ oeDraft.photo=await oePhoto(e.target.files[0]); const p=d.querySelector('[data-prev]'); p.src=oeDraft.photo; p.classList.remove('hidden'); }catch{ toast('ছবিটি পড়া যায়নি।','error'); } };
@@ -7500,10 +7508,10 @@ ${renderTemplatesEditorCard()}
           try {
             const otp = await oeTgOtp(phone, 'signup');
 if (!otp) { submit.disabled = false; submit.textContent = 'Create account'; return; }
-const data = await callStudentRpc('oe_otp_register', { ...otp,
-              p_full_name: name, p_student_id: studentId,
-              p_details: details || null, p_pin: pin
-            });
+const form = { p_full_name: name, p_student_id: studentId, p_details: details || null, p_pin: pin };
+const data = otp.skip
+? { ...(await callStudentRpc('student_self_register', { ...form, p_phone: phone })), approval_status: 'pending' }
+: await callStudentRpc('oe_otp_register', { ...otp, ...form });
             if (!data || data.ok !== true || !data.student_id) {
               const messages = {
                 STUDENT_ID_EXISTS: 'এই Student ID অন্য একজন ব্যবহার করছেন। অন্য একটি ID তৈরি করুন।',
@@ -7536,7 +7544,7 @@ const data = await callStudentRpc('oe_otp_register', { ...otp,
             sendDiscordEvent('register', 'New Student Self Registered', `${name} (${data.student_id})`);
           } catch (err) {
             submit.disabled = false; submit.textContent = 'Create Student Account';
-            toast(err.message || 'নিবন্ধন করা যায়নি।', 'error');
+            if (!oeDupErr(err.message,'ss-phone','ss-sid')) toast(err.message || 'নিবন্ধন করা যায়নি।', 'error');
           }
         };
       }
@@ -7595,11 +7603,12 @@ oePic(stu.id).then((p) => { const im = inp.closest('div').querySelector('[data-p
             if (isEdit) {
               const isAct = document.getElementById('ms-act').checked;
               const payload = { p_student_uuid: stu.id, p_full_name: name, p_phone: phone || null, p_details: det || null, p_is_active: isAct, p_student_id: sid || null };
-              if (pin) payload.p_pin = pin;
+              
               const { data, error } = await c.rpc('admin_update_student', payload);
               if (!error && Object.values(oeDraft).some(Boolean)) { const x = await c.rpc('oe_admin_set_student', { p_id: String(stu.id), p_data: oeDraft }); if (x.error) toast(x.error.message, 'error'); else if (oeDraft.photo) await oePic(stu.id, oeDraft.photo); }
               if (error) throw error;
               if (data && data.ok === false) throw new Error(data.message || 'Update failed');
+ if (pin) { const r = await c.rpc('admin_reset_student_pin', { p_student_uuid: String(stu.id), p_new_pin: pin }); if (r.error) throw r.error; }
               toast('Student updated!', 'success');
               closeModal();
               await loadAdminAll();
@@ -7616,7 +7625,11 @@ oePic(stu.id).then((p) => { const im = inp.closest('div').querySelector('[data-p
                 toast('PIN ডেটাবেসে সেভ হয়নি!', 'error');
                 return;
               }
-              sendDiscordEvent('register', 'New Student Registered', `${name} (${data.student_id})`);
+              if (Object.values(oeDraft).some(Boolean)) {
+const x = await c.rpc('oe_admin_set_student', { p_id: String(data.id), p_data: oeDraft });
+if (x.error) toast('অ্যাকাউন্ট হয়েছে, কিন্তু তথ্য/ছবি সেভ হয়নি: ' + x.error.message + ' (Edit থেকে আবার দিন)', 'error');
+}
+sendDiscordEvent('register', 'New Student Registered', `${name} (${data.student_id})`);
               closeModal();
               openModal(
                 'Credentials Created ✓',
@@ -7638,6 +7651,7 @@ oePic(stu.id).then((p) => { const im = inp.closest('div').querySelector('[data-p
               }
             }
           } catch (err) {
+ if (oeDupErr(err.message,'ms-phone','ms-sid')) return;
             state.stuRegError = { code: err.code || 'RPC_ERROR', message: err.message || 'Database error while saving student PIN.' };
             closeModal();
             render();
@@ -9621,7 +9635,7 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
       async function draw(d){
         const img=new Image();img.src=window.OE_CERT_BG;await img.decode();
         await document.fonts.load("700 60px 'Hind Siliguri'",'অA');
-        if(!window.qrcode)throw new Error('QR লাইব্রেরি লোড হয়নি, পেজ রিফ্রেশ করুন');
+        if(!window.qrcode){ console.warn('QR library missing'); return; }
         const cv=document.createElement('canvas');cv.width=1536;cv.height=1024;const x=cv.getContext('2d');x.drawImage(img,0,0,1536,1024);x.textAlign='center';
         const put=(t,X,Y,s,w,c='#0b1b3b')=>{x.font=`700 ${s}px 'Hind Siliguri',sans-serif`;x.fillStyle=c;x.fillText(t,X,Y,w);};
         put(d.name,770,470,66,600);
@@ -11738,6 +11752,12 @@ if(sheetData.admitOnly)ov.querySelector('[data-a4tab]').parentElement.style.disp
     }
 
     async function renderActiveTab() {
+try { await drawActiveTab(); } catch (e) { console.error(e); delete cache[activeTab];
+var box = ov.querySelector('#oe-a4p-body');
+box.innerHTML = '<div style="padding:30px;color:#dc2626;font-weight:800;">পেজ তৈরি হয়নি</div><div style="margin-bottom:12px;"></div><button type="button" style="padding:10px 18px;border:0;border-radius:10px;background:#1d4ed8;color:#fff;font-weight:800;">আবার চেষ্টা করুন</button>';
+box.children[1].textContent = e.message || String(e); box.querySelector('button').onclick = renderActiveTab; }
+}
+async function drawActiveTab() {
       ov.querySelectorAll('[data-a4tab]').forEach(function (b) {
         var on = b.getAttribute('data-a4tab') === activeTab;
         b.style.background = on ? '#f59e0b' : 'rgba(255,255,255,0.12)';
