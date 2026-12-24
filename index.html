@@ -6621,7 +6621,7 @@ NOTIFY pgrst, 'reload schema';`;
                   ${r.review.map((it, i) => `
                     <div class="p-3 rounded-xl border text-xs ${it.is_correct ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}">
                       <div class="font-bold">${i + 1}. ${esc(it.question_text)}</div>
-                      <div class="mt-1">Your Ans: <b>${esc(it.selected_option || '—')}</b> | Correct: <b>${esc(it.correct_option)}</b></div>
+                      ${oeReviewHtml(it)}
                       ${it.explanation ? `<div class="mt-1 text-slate-600">${esc(it.explanation)}</div>` : ''}
                     </div>
                   `).join('')}
@@ -6808,7 +6808,7 @@ NOTIFY pgrst, 'reload schema';`;
                   <div class="oe-card bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
                     <div class="flex flex-wrap items-start justify-between gap-2">
                       <div class="min-w-0">
-                        <div class="font-extrabold text-base text-slate-900">${esc(s.full_name)}</div>
+                        <button type="button" data-oex="sp" data-id="${esc(s.id)}" class="font-extrabold text-base text-slate-900 underline text-left">${esc(s.full_name)}</button>
                         <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600 mt-0.5">
                           <button type="button" data-action="copy-text" data-val="${esc(s.student_id)}" class="font-mono font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded">${esc(s.student_id)} 📋</button>
                           ${hasPin
@@ -7262,7 +7262,7 @@ ${renderTemplatesEditorCard()}
         } else if (state.adminTab === 'dashboard') body = renderAdminDashboard();
         else if (state.adminTab === 'students') body = renderAdminStudents();
         else if (state.adminTab === 'exams') body = renderAdminExams();
-        else if (state.adminTab === 'questions') body = renderAdminQuestions();
+        else if (state.adminTab === 'questions') body = `<button type="button" data-oex="gen" class="${oexB} mb-3">✨ AI Assistant</button>` + renderAdminQuestions();
         else if (state.adminTab === 'results') body = renderAdminResults();
         else if (state.adminTab === 'attendance') body = renderAttendance();
         else if (state.adminTab === 'reports') body = openAdminReportsTab();
@@ -7717,6 +7717,7 @@ sendDiscordEvent('register', 'New Student Registered', `${name} (${data.student_
           `<div class="space-y-3 text-xs">
             <input id="me-title" value="${esc(ex?.title || '')}" placeholder="Title *" class="w-full px-3 py-2 rounded-xl border text-sm font-bold" />
             <input id="me-subj" value="${esc(ex?.subject || '')}" placeholder="Subject" class="w-full px-3 py-2 rounded-xl border" />
+<select id="me-board" class="w-full px-3 py-2 rounded-xl border">${oeBoardOpts(ex?.board_category)}</select>
             <div class="grid grid-cols-2 gap-2">
               <label>Duration (Auto)<input id="me-dur" type="number" min="1" readonly value="${ex?.duration_minutes ?? 50}" class="w-full px-2 py-1.5 rounded-lg border mt-0.5 bg-slate-100" /></label>
               <label>Pass %:<input id="me-pass" type="number" min="1" max="100" value="${ex?.pass_percentage ?? 40}" class="w-full px-2 py-1.5 rounded-lg border mt-0.5" /></label>
@@ -7844,7 +7845,12 @@ const updateAutoDuration = () => {
               throw new Error(`Exam সেভ হয়নি: ${detail}`);
             }
 
-            if (document.getElementById('oe-tg')?.dataset.ready) {
+            const board = document.getElementById('me-board')?.value || null;
+if (board || ex?.board_category) {
+const { error: bce } = await c.from('exams').update({ board_category: board }).eq('id', examId);
+if (bce) alert('Board সেভ হয়নি। board_category.sql ফাইলটি Supabase-এ Run করুন।\n' + bce.message);
+}
+if (document.getElementById('oe-tg')?.dataset.ready) {
 const { error: be } = await c.from('exams').update({ target_batches: oeTargets() }).eq('id', examId);
 if (be) alert('ব্যাচ সেভ হয়নি। exam_batches.sql ফাইলটি Supabase-এ Run করুন।\n' + be.message);
 }
@@ -9164,21 +9170,22 @@ if (act === 'student-signup') openStudentSignupModal();
               (String(it.answer_text || '').trim() !== '' || selected !== '');
             return legacyWritten ? { ...it, question_type: 'broad', answer_text: it.answer_text || selected } : it;
           });
-          openModal('Attempt Review, Handwritten & Inline Feedback', `<div class="space-y-3 text-xs">${list.some(q => normalizeQuestionType(q) === 'broad') ? `<div class="p-3 rounded-xl bg-amber-100 text-amber-900 font-bold">Broad প্রশ্ন ${list.filter(q => normalizeQuestionType(q) === 'broad').length}টি। প্রতিটির নিচে নম্বর লিখে “নম্বর সেভ করুন” চাপুন।</div>` : ''}${list.map((it, i) => {
+          openModal('Attempt Review, Handwritten & Inline Feedback', `<div class="space-y-3 text-xs">${list.some(q => normalizeQuestionType(q) === 'broad') ? `<div class="p-3 rounded-xl bg-amber-100 text-amber-900 font-bold">Broad প্রশ্ন ${list.filter(q => normalizeQuestionType(q) === 'broad').length}টি। প্রতিটির নিচে নম্বর লিখে “নম্বর সেভ করুন” চাপুন।<label class="block mt-2 text-xs">কোন AI দিয়ে রিভিউ হবে<select id="m-ai" class="${oexC}">${Object.entries(oeAIs).map(([v,n])=>`<option value="${v}"${v==='openai'?' selected':''}>${n}</option>`).join('')}</select></label><button type="button" data-oex="markall" class="${oexB}">✨ সব বড় প্রশ্নে AI নম্বর পরামর্শ</button></div>` : ''}${list.map((it, i) => {
             const qid = it.question_id || it.id, qt = normalizeQuestionType(it);
             const answer = String(it.answer_text ?? it.written_answer ?? it.text_answer ?? it.broad_answer ?? '').trim();
             return `<div class="p-3 rounded-xl border bg-white space-y-2">
               <div class="font-bold">${i+1}. ${renderRichText(it.question_text)} <span class="text-[10px] text-slate-500">(${esc(qt)})</span></div>
               ${qt === 'broad' ? `<div class="rounded-lg bg-slate-50 border p-3 whitespace-pre-wrap"><b>শিক্ষার্থীর সম্পূর্ণ উত্তর:</b>\n${esc(answer || 'লিখিত উত্তর জমা পাওয়া যায়নি')}</div>
                 ${it.answer_image_url ? `<a href="${esc(it.answer_image_url)}" target="_blank" rel="noopener" class="block"><img src="${esc(it.answer_image_url)}" class="max-h-56 rounded-xl border shadow-sm" alt="Handwritten Answer" /></a>` : ''}
-                <label class="block p-2.5 rounded-lg bg-amber-50 border border-amber-300 font-bold">প্রাপ্ত নম্বর দিন (০–${Number(it.marks || 0)}):<input type="number" min="0" max="${Number(it.marks || 0)}" step="0.25" data-grade-q="${esc(qid)}" value="${Number(it.awarded_marks || 0)}" class="w-24 ml-2 px-3 py-2 rounded-lg border-2 border-amber-400 bg-white text-base font-extrabold" /> / ${Number(it.marks || 0)}</label>`
+                <label class="block p-2.5 rounded-lg bg-amber-50 border border-amber-300 font-bold">প্রাপ্ত নম্বর দিন (০–${Number(it.marks || 0)}):<input type="number" min="0" max="${Number(it.marks || 0)}" step="0.25" data-grade-q="${esc(qid)}" value="${Number(it.awarded_marks || 0)}" class="w-24 ml-2 px-3 py-2 rounded-lg border-2 border-amber-400 bg-white text-base font-extrabold" /> / ${Number(it.marks || 0)}</label><div data-aibox><button type="button" data-oex="mark" data-text="${esc(it.question_text)}" data-answer="${esc(answer)}" data-img="${esc(it.answer_image_url||'')}" data-max="${Number(it.marks||0)}" class="${oexB}">✨ AI নম্বর পরামর্শ</button><div class="p-2"></div></div>`
                 : qt === 'fill_blank' ? `<div class="rounded-lg bg-slate-50 border p-3 whitespace-pre-wrap"><b>শিক্ষার্থীর উত্তর:</b> ${esc(answer || 'উত্তর দেয়নি')}\n<b>সঠিক/গ্রহণযোগ্য উত্তর:</b> ${esc(it.acceptable_answers || it.correct_option || '—')}</div>`
                 : qt === 'match' ? oeRenderMatchRowsHtml(it, true)
-                : `<div class="rounded-lg bg-slate-50 border p-3"><b>শিক্ষার্থীর উত্তর:</b> ${esc(answer || it.selected_option || (Array.isArray(it.selected_multi) ? it.selected_multi.join(', ') : '') || '—')} | <b>সঠিক উত্তর:</b> ${esc(it.correct_option || (Array.isArray(it.correct_multi) ? it.correct_multi.join(', ') : '') || it.acceptable_answers || '—')}</div>`}
-              <input data-fb-q="${esc(qid)}" value="${esc(it.admin_feedback || '')}" placeholder="মন্তব্য / Inline Feedback লিখুন (ঐচ্ছিক)" class="w-full px-3 py-1.5 rounded-lg border bg-amber-50/60" />
+                : oeReviewHtml({...it, question_type: qt})}
+<input data-fb-q="${esc(qid)}" value="${esc(it.admin_feedback || '')}" placeholder="মন্তব্য / Inline Feedback লিখুন (ঐচ্ছিক)" class="w-full px-3 py-1.5 rounded-lg border bg-amber-50/60" />
             </div>`;
           }).join('') || (rpcErrMsg ? `<div class="p-3 rounded-xl bg-rose-50 text-rose-800">${esc(rpcErrMsg)}</div>` : 'No answers recorded.')}</div>`,
           `<button type="button" data-close-modal="1" class="px-4 py-2 rounded-xl border bg-white text-xs font-bold">${esc(t('close'))}</button><button type="button" id="oe-export-a4-pdf" class="px-3 py-2 rounded-xl border bg-slate-900 text-white text-xs font-bold">A4 PDF</button><button type="button" id="oe-export-a4-png" class="px-3 py-2 rounded-xl border bg-indigo-600 text-white text-xs font-bold">A4 PNG</button><button type="button" id="oe-save-grades" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold">নম্বর সেভ করুন</button>`);
+          oexMarkReady('m-ai');
           document.getElementById('oe-save-grades').onclick = async () => {
             try {
               const graded = new Set();
@@ -9782,6 +9789,271 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
         }catch(x){fail(x);}};
       }catch(e){fail(e);}};
       })();
+
+
+// ===== AI প্রশ্ন, AI নম্বর পরামর্শ, স্টুডেন্ট প্রোফাইল =====
+const oexC='w-full px-3 py-2 rounded-xl border bg-white', oexB='px-3 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold';
+const oex$=id=>document.getElementById(id);
+const oexF=(l,id,v='',type='text')=>`<label class="block text-xs font-bold">${l}<input id="${id}" type="${type}" value="${esc(v??'')}" class="${oexC}"></label>`;
+function oeReviewHtml(it){
+  const tf=String(it.question_type||'').toLowerCase()==='true_false';
+  const texts=['a','b','c','d'].map(k=>String(it['option_'+k]??it.options?.[k]??'').trim());
+  const key=v=>{ const r=String(v??'').trim(), u=r.toUpperCase(); if(!r) return '';
+    if(tf) return ['TRUE','সত্য','T'].includes(u)?'TRUE':['FALSE','মিথ্যা','F'].includes(u)?'FALSE':u;
+    if(/^[ABCD]$/.test(u)) return u; const i=texts.indexOf(r); return i>=0?'ABCD'[i]:u; };
+  const label=k=>{ if(tf) return k==='TRUE'?'সত্য (True)':k==='FALSE'?'মিথ্যা (False)':k; const i='ABCD'.indexOf(k); return k.length===1&&i>=0&&texts[i]?k+' — '+texts[i]:k; };
+  const multi=v=>(Array.isArray(v)?v:[]).map(key).filter(Boolean).sort();
+  let sel=multi(it.selected_multi), cor=multi(it.correct_multi);
+  if(!cor.length) cor=[key(it.correct_option)].filter(Boolean);
+  if(!sel.length) sel=[key(it.selected_option)].filter(Boolean);
+  const ok=sel.length>0 && sel.join()===cor.join();
+  const [bd,bg]=!sel.length?['#94a3b8','#f1f5f9']:ok?['#16a34a','#dcfce7']:['#dc2626','#fee2e2'];
+  const box=(t,v,b,g)=>`<div style="border:2px solid ${b};background:${g};color:#0f172a;border-radius:10px;padding:8px 10px;margin-top:6px;overflow-wrap:anywhere"><b>${t}:</b> ${esc(v)}</div>`;
+  const list=tf?'':texts.map((t,i)=>t?`<div>${'ABCD'[i]}. ${esc(t)}</div>`:'').join('');
+  return list+box('Student Answer',sel.map(label).join(', ')||'উত্তর দেয়নি',bd,bg)+box('Correct Answer',cor.map(label).join(', ')||'—','#16a34a','#f8fafc');
+}
+const oeBoards={'School Board':['West Bengal Board','Andhra Pradesh Board','Arunachal Pradesh Board','Assam Board','Bihar Board','Chhattisgarh Board','Goa Board','Gujarat Board','Haryana Board','Himachal Pradesh Board','Jharkhand Board','Karnataka Board','Kerala Board','Madhya Pradesh Board','Maharashtra Board','Manipur Board','Meghalaya Board','Mizoram Board','Nagaland Board','Odisha Board','Punjab Board','Rajasthan Board','Sikkim Board','Tamil Nadu Board','Telangana Board','Tripura Board','Uttar Pradesh Board','Uttarakhand Board','Delhi Board','Jammu & Kashmir Board','CBSE Board','ICSE Board','NIOS Board','অন্যান্য রাজ্য বোর্ড'],'Competitive Exam':['SSC','WBCS','UPSC','Railway','Banking','Police Recruitment','অন্যান্য সরকারি চাকরি']};
+const oeBoardOpts=sel=>'<option value="">— Board / Exam Category —</option>'+Object.entries(oeBoards).map(([g,a])=>`<optgroup label="${g}">${a.map(x=>`<option ${x===sel?'selected':''}>${x}</option>`).join('')}</optgroup>`).join('');
+async function oexAI(body){
+  let fn='oe-ai-tools';
+  if(body.action==='mark_answer'){ fn='oe-mark-ai'; body={...body,payload:{...body.payload,provider:oex$('m-ai')?.value||'openai'}}; }
+  if(body.action==='generate_questions'){
+    const provider=oex$('g-ai')?.value||'claude';
+    // ChatGPT দিয়ে বেছে-বেছে তৈরি আগের ফাংশনেই থাকে (চাকরির পরীক্ষায় ওয়েব সার্চ সহ)
+    if(provider!=='openai'||body.payload?.mode==='free'){ fn='oe-multi-ai'; body={...body,payload:{...body.payload,provider}}; }
+  }
+  const {data,error}=await getAdminClient().functions.invoke(fn,{body});
+  if(error){ let m=error.message; try{ m=(await error.context.json()).error||m; }catch{} throw new Error(m); }
+  return data;
+}
+function oexExamOpts(board){
+  const l=state.exams.filter(e=>!board||!e.board_category||e.board_category===board);
+  return l.map(e=>`<option value="${esc(e.id)}" ${e.id===state.selExamId?'selected':''}>${esc(e.title)}${e.board_category?' ['+esc(e.board_category)+']':''}</option>`).join('');
+}
+const oeAIs={claude:'Claude',openai:'ChatGPT',gemini:'Gemini',deepseek:'DeepSeek',grok:'Grok'};
+function oexGen(){
+  const classes=Array.from({length:12},(_,i)=>'Class '+(i+1)).concat('College');
+  oexQs=[];
+  openModal('✨ AI Assistant',`<div class="space-y-2 text-sm">
+   <label class="block text-xs font-bold">কোন AI দিয়ে তৈরি হবে<select id="g-ai" class="${oexC}">${Object.entries(oeAIs).map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select></label>
+   <label class="block text-xs font-bold">শুধু লিখে বলুন (তাহলে নিচের কিছু বাছতে হবে না)<textarea id="g-free" rows="3" placeholder="যেমন: অষ্টম শ্রেণির বিজ্ঞান থেকে ২০টা MCQ আর ৩টা বড় প্রশ্ন দাও" class="${oexC}"></textarea></label>
+   <label class="block text-xs font-bold">প্রশ্ন কোথায় সেভ হবে<select id="g-ex" class="${oexC}"><option value="__new">➕ নতুন প্রশ্ন সেট</option>${oexExamOpts('')}</select></label>
+   <div id="g-manual" class="space-y-2"><div class="text-xs text-slate-500">অথবা বেছে বেছে দিন:</div>
+   <label class="block text-xs font-bold">বোর্ড / চাকরির পরীক্ষা<select id="g-bd" class="${oexC}">${oeBoardOpts('')}</select></label>
+   <label class="block text-xs font-bold" id="g-clw">ক্লাস<select id="g-cl" class="${oexC}"><option value="">ক্লাস বাছুন</option>${classes.map(x=>`<option>${x}</option>`).join('')}</select></label>
+
+   ${oexF('বিষয় / বইয়ের নাম','g-sub')}
+   ${oexF('অধ্যায় (ঐচ্ছিক)','g-ch')}
+
+   <label class="block text-xs font-bold">অতিরিক্ত নির্দেশ (ঐচ্ছিক)<textarea id="g-pr" rows="3" class="${oexC}"></textarea></label>
+   <div class="grid grid-cols-2 gap-2">${oexF('MCQ সংখ্যা','g-n',10,'number')}${oexF('সত্য/মিথ্যা সংখ্যা','g-tf',0,'number')}${oexF('বড় প্রশ্ন সংখ্যা','g-br',0,'number')}${oexF('প্রতি বড় প্রশ্নে নম্বর','g-bm',10,'number')}</div>
+   </div><div id="g-out" class="space-y-2"></div></div>`,
+   `<button type="button" data-oex="run" class="${oexB}">প্রশ্ন তৈরি করো</button><button type="button" data-oex="save" class="${oexB}">যাচাই করা প্রশ্ন সেভ</button>`);
+  oex$('g-bd').onchange=e=>{
+    const job=oeBoards['Competitive Exam'].includes(e.target.value);
+    oex$('g-ex').innerHTML='<option value="__new">➕ নতুন প্রশ্ন সেট</option>'+oexExamOpts(e.target.value);
+    oex$('g-clw').style.display=job?'none':'';
+  };
+  oexMarkReady();
+  oex$('g-free').oninput=e=>{ oex$('g-manual').style.display=e.target.value.trim()?'none':''; };
+}
+let oexQs=[];
+async function oexMarkReady(id='g-ai'){
+  const sel=oex$(id);
+  try{
+    const {data,error}=await getAdminClient().functions.invoke('oe-multi-ai',{body:{action:'providers'}});
+    if(error||!data?.ready) return;
+    [...sel.options].forEach(o=>{ o.textContent=oeAIs[o.value]+(data.ready.includes(o.value)?' ✅':' (key বসানো নেই)'); });
+    if(data.ready.length&&!data.ready.includes(sel.value)) sel.value=data.ready[0];
+  }catch{}
+}
+async function oexRun(){
+  const val=id=>oex$(id).value.trim();
+  const board=val('g-bd'), job=oeBoards['Competitive Exam'].includes(board), cls=job?'':val('g-cl'), subject=val('g-sub'), chapter=val('g-ch'), book=job?'':subject, extra=val('g-pr');
+  const free=val('g-free');
+  if(free) return oexRunFree(free);
+  if(!board) return toast('বোর্ড বা চাকরির পরীক্ষা বাছুন।','warning');
+  if(!job&&!cls) return toast('ক্লাস বাছুন।','warning');
+  if(!subject) return toast('বিষয় লিখুন।','warning');
+
+  const want=[['MCQ','g-n'],['true_false','g-tf'],['broad','g-br']].map(([t,id])=>[t,parseInt(val(id))||0]);
+  if(want.some(([,n])=>n<0||n>100)||!want.some(([,n])=>n>0)) return toast('প্রতি ধরনে ০ থেকে ১০০, আর মোট অন্তত ১টি প্রশ্ন নিন।','warning');
+  const bm=Number(val('g-bm'))||10;
+  const out=oex$('g-out'), total=want.reduce((a,[,n])=>a+n,0); oexQs=[];
+  try{
+    for(const [type,n] of want){
+      const size=type==='broad'?8:15; let got=0;
+      for(let call=0; got<n && call<Math.ceil(n/size)+2; call++){
+        out.textContent=`তৈরি হচ্ছে… ${oexQs.length}/${total}${job?' (ইন্টারনেট থেকে খোঁজা হচ্ছে)':''}`;
+        const count=Math.min(size,n-got);
+        const r=await oexAI({action:'generate_questions',payload:{category:job?'job':'board',board,class_level:cls,subject,chapter,book,instruction:extra,count,question_type:type,marks:type==='broad'?bm:1,language:'Follow the instruction; default Bengali',avoid_repeating:oexQs.filter(q=>q.type===type).map(q=>q.question.slice(0,60))}});
+        (r.result?.questions||[]).slice(0,count).forEach(q=>{
+          const o=q.options||{}, opts=['A','B','C','D'].map(k=>String(o[k]??'').trim());
+          let a=String(q.correct_option??'').trim().toUpperCase();
+          if(type==='true_false') a=['TRUE','সত্য','A'].includes(a)?'TRUE':['FALSE','মিথ্যা','B'].includes(a)?'FALSE':'';
+          else if(!/^[ABCD]$/.test(a)) a='';
+          if(q.question_text){ got++; oexQs.push({question:String(q.question_text),options:opts,answer:a,explanation:String(q.explanation||''),type,marks:type==='broad'?bm:1}); }
+        });
+      }
+    }
+  }catch(err){ if(!oexQs.length){ out.textContent=err.message; throw err; } toast(err.message,'error'); }
+  oexShow(total);
+}
+async function oexRunFree(prompt){
+  const out=oex$('g-out'); oexQs=[]; out.textContent='তৈরি হচ্ছে…';
+  try{
+    const r=await oexAI({action:'generate_questions',payload:{mode:'free',prompt}});
+    (r.result?.questions||[]).forEach(q=>{
+      const type=['true_false','broad'].includes(q.question_type)?q.question_type:'MCQ', o=q.options||{};
+      let a=String(q.correct_option??'').trim().toUpperCase();
+      if(!(type==='true_false'?['TRUE','FALSE']:['A','B','C','D']).includes(a)) a='';
+      if(q.question_text) oexQs.push({question:String(q.question_text),options:['A','B','C','D'].map(k=>String(o[k]??'').trim()),answer:a,explanation:String(q.explanation||''),type,marks:Number(q.marks)||(type==='broad'?10:1)});
+    });
+    oexQs.title=String(r.result?.set_title||prompt).slice(0,80);
+  }catch(err){ out.textContent=err.message; throw err; }
+  oexShow(oexQs.length);
+}
+// ===== পুরো প্রশ্ন সেট AI দিয়ে রিভিউ =====
+function oeReviewBar(){
+  const out=oex$('g-out'), gen=oex$('g-ai');
+  if(!out||!oexQs.length) return;
+  out.insertAdjacentHTML('afterbegin',`<div class="border rounded-xl p-2 space-y-2 bg-slate-50">
+    <label class="block text-xs font-bold">কোন AI দিয়ে পুরো সেট রিভিউ হবে<select id="r-ai" class="${oexC}">${gen.innerHTML}</select></label>
+    <button type="button" id="r-run" class="${oexB}">🔍 পুরো সেট রিভিউ করো</button>
+    <div id="r-status" class="text-xs font-bold" aria-live="polite"></div></div>`);
+  oex$('r-ai').value=gen.value;
+  oex$('r-run').onclick=oeReviewAll;
+}
+async function oeReviewAll(){
+  const btn=oex$('r-run'), status=oex$('r-status'), ai=oex$('r-ai').value;
+  const cards=[...document.querySelectorAll('#g-out [data-card]')];
+  const val=(c,f)=>c.querySelector(`[data-f="${f}"]`)?.value.trim()||'';
+  // স্ক্রিনে এখন যা আছে (হাতে করা বদল সহ) সেটাই পাঠানো হয়
+  const items=cards.map((c,i)=>{const q=oexQs[c.dataset.card];return {number:i+1,type:q.type,question:val(c,'question'),
+    options:q.type==='MCQ'?{A:val(c,'0'),B:val(c,'1'),C:val(c,'2'),D:val(c,'3')}:{},answer:val(c,'answer'),explanation:val(c,'explanation')};});
+  // ফাংশনের ২০,০০০ অক্ষরের সীমার মধ্যে রাখতে ছোট ছোট ভাগে পাঠানো
+  const batches=[]; let cur=[], len=0;
+  for(const it of items){ const n=JSON.stringify(it).length;
+    if(cur.length&&(cur.length>=10||len+n>14000)){batches.push(cur);cur=[];len=0;}
+    cur.push(it); len+=n; }
+  if(cur.length) batches.push(cur);
+  cards.forEach(c=>c.querySelector('.r-note')?.remove());
+  btn.disabled=true; let done=0, bad=0, failed='';
+  for(const batch of batches){
+    status.textContent=`রিভিউ চলছে… ${done}/${items.length}`;
+    const prompt='Do NOT write new questions. You are checking existing exam questions. Solve each one yourself first, then compare with the given answer. Check for a wrong answer, two correct options, factual or spelling errors and unclear wording. Return exactly the same number of questions in the same order. For each: "marks" = its "number"; "question_text" and "options" = unchanged; "correct_option" = the answer you find correct (empty for broad); "verdict" = "ok" or "problem"; "explanation" = a short Bengali review note saying what is wrong and how to fix it, or why it is fine.\n'+JSON.stringify(batch);
+    try{
+      const {data,error}=await getAdminClient().functions.invoke('oe-multi-ai',{body:{action:'generate_questions',payload:{mode:'free',provider:ai,prompt}}});
+      if(error){ let m=error.message; try{ m=(await error.context.json()).error||m; }catch{} throw new Error(m); }
+      for(const r of data.result?.questions||[]){
+        const it=batch.find(x=>x.number===Number(r.marks)); if(!it) continue;
+        const card=cards[it.number-1]; if(card.querySelector('.r-note')) continue;
+        const ans=String(r.correct_option??'').trim().toUpperCase();
+        const valid=(it.type==='MCQ'?['A','B','C','D']:it.type==='true_false'?['TRUE','FALSE']:[]).includes(ans);
+        const differs=valid&&ans!==it.answer;
+        const problem=differs||String(r.verdict).toLowerCase()!=='ok';
+        done++; if(problem) bad++;
+        const box=document.createElement('div');
+        box.className='r-note rounded-xl p-2 text-xs';
+        box.style.cssText=`border:2px solid ${problem?'#dc2626':'#16a34a'};background:${problem?'#fee2e2':'#dcfce7'};color:#0f172a`;
+        box.innerHTML=`<b>${problem?'⚠️ দেখে নিন':'✅ ঠিক আছে'} (${esc(oeAIs[ai])})</b><div>${esc(r.explanation||'')}</div>${differs?`<button type="button" class="${oexB}">সঠিক উত্তর ${ans} বসাও</button>`:''}`;
+        if(differs) box.querySelector('button').onclick=e=>{ card.querySelector('[data-f="answer"]').value=ans; card.querySelector('[data-q]').checked=false; e.target.textContent='বসানো হয়েছে'; e.target.disabled=true; };
+        card.appendChild(box);
+        if(problem) card.querySelector('[data-q]').checked=false;
+      }
+    }catch(err){ failed=err.message; break; }
+  }
+  btn.disabled=false;
+  const left=items.length-done;
+  status.textContent=`${done}টি রিভিউ হয়েছে, ${bad}টিতে সমস্যা পাওয়া গেছে।`+(left?` ${left}টি রিভিউ হয়নি।`:'')+(failed?' '+failed:'');
+}
+function oexShow(total){
+  const out=oex$('g-out');
+  const names={MCQ:'MCQ',true_false:'সত্য/মিথ্যা',broad:'বড় প্রশ্ন'};
+  out.innerHTML=`<b>${oexQs.length}/${total}টি তৈরি। প্রতিটি মিলিয়ে “যাচাই করেছি” টিক দিন।</b>`+oexQs.map((q,i)=>`<div class="border rounded-xl p-2 space-y-1" data-card="${i}">
+    <div class="text-xs font-bold text-slate-500">${names[q.type]} • ${q.marks} নম্বর</div>
+    <textarea data-f="question" rows="2" class="${oexC}">${esc(q.question)}</textarea>
+    ${q.type==='MCQ'?q.options.map((o,j)=>`<input data-f="${j}" aria-label="Option ${'ABCD'[j]}" value="${esc(o)}" class="${oexC}">`).join(''):''}
+    ${q.type==='broad'?'':`<label class="block text-xs font-bold">সঠিক উত্তর<select data-f="answer" class="${oexC}"><option value="">বাছুন</option>${(q.type==='MCQ'?['A','B','C','D']:['TRUE','FALSE']).map(k=>`<option ${k===q.answer?'selected':''}>${k}</option>`).join('')}</select></label>`}
+    <label class="block text-xs font-bold">${q.type==='broad'?'আদর্শ উত্তরের মূল পয়েন্ট':'ব্যাখ্যা'}<textarea data-f="explanation" rows="2" class="${oexC}">${esc(q.explanation)}</textarea></label>
+    <label class="flex gap-2 font-bold"><input type="checkbox" data-q="${i}">যাচাই করেছি</label></div>`).join('');
+  oeReviewBar();
+}
+async function oexSave(){
+  const picked=[...document.querySelectorAll('[data-q]:checked')].map(x=>x.closest('[data-card]'));
+  if(!picked.length) return toast('যাচাই করে অন্তত একটি প্রশ্নে টিক দিন।','warning');
+  const c=getAdminClient(); let eid=oex$('g-ex').value;
+  if(!eid) return toast('Question Set বাছুন।','warning');
+  const {data:last,error:e1}=eid==='__new'?{data:[]}:await c.from('questions').select('sort_order').eq('exam_id',eid).order('sort_order',{ascending:false}).limit(1);
+  if(e1) throw e1;
+  let n=Number(last?.[0]?.sort_order||0);
+  const rows=picked.map(card=>{
+    const v=f=>card.querySelector(`[data-f="${f}"]`)?.value.trim()||'', q=oexQs[card.dataset.card], m=q.type==='MCQ', br=q.type==='broad';
+    const o=m?[0,1,2,3].map(v):br?[null,null,null,null]:['সত্য','মিথ্যা',null,null];
+    if(!v('question')||(!br&&!v('answer'))||(m&&o.some(x=>!x))) throw new Error('অসম্পূর্ণ প্রশ্ন আছে: '+v('question').slice(0,50));
+    return {exam_id:eid,sort_order:++n,question_type:m?'mcq':q.type,question_text:v('question'),option_a:o[0],option_b:o[1],option_c:o[2],option_d:o[3],correct_option:br?null:v('answer'),marks:q.marks,negative_marks:0,explanation:v('explanation')};
+  });
+  if(eid==='__new'){
+    const sub=oex$('g-free').value.trim()?'':oex$('g-sub').value.trim();
+    const {data,error:e2}=await c.rpc('admin_save_exam',{p_exam_id:null,p_title:oexQs.title||sub||'AI প্রশ্ন সেট',p_subject:sub,p_duration_minutes:30,p_pass_percentage:40,p_max_attempts:1,p_status:'closed',p_assign_all:false,p_shuffle_questions:false,p_publish_results_immediately:false,p_show_answers_after_submit:true});
+    if(e2) throw e2;
+    eid=data?.id; if(!eid) throw new Error('নতুন প্রশ্ন সেট তৈরি হয়নি।');
+    rows.forEach(r=>r.exam_id=eid);
+  }
+  const {error}=await c.from('questions').insert(rows); if(error) throw error;
+  state.selExamId=eid; closeModal(); await loadAdminAll(); render(); toast(rows.length+'টি প্রশ্ন সেভ হয়েছে।','success');
+}
+// সব বড় প্রশ্নে একটার পর একটা AI পরামর্শ; নম্বর নিজে থেকে বসে না
+async function oexMarkAll(all){
+  const list=[...document.querySelectorAll('[data-oex="mark"]')];
+  all.disabled=true; let done=0, empty=0, fail=0;
+  for(const [i,b] of list.entries()){
+    if(!b.isConnected) return; // রিভিউ বন্ধ করলে থেমে যাবে
+    const out=b.nextElementSibling;
+    if(!b.dataset.answer&&!b.dataset.img){ out.textContent='কোনো লেখা বা খাতার ছবি জমা পড়েনি।'; empty++; continue; }
+    all.textContent=`পড়া হচ্ছে… ${i+1}/${list.length}`; out.textContent='AI পড়ছে…';
+    try{ await oexMark(b); done++; }catch(e){ out.textContent=e.message; fail++; }
+  }
+  all.disabled=false;
+  all.textContent=`${done}টিতে পরামর্শ এসেছে`+(empty?`, ${empty}টি ফাঁকা`:'')+(fail?`, ${fail}টি হয়নি (আবার চাপুন)`:'');
+}
+async function oexMark(b){
+  const d=b.dataset, ai=oeAIs[oex$('m-ai')?.value||'openai'], r=(await oexAI({action:'mark_answer',payload:{question:d.text,answer:d.answer,image:d.img,max:Number(d.max)}})).result||{};
+  const score=Math.min(Number(d.max),Math.max(0,Number(r.score)||0)), out=b.nextElementSibling;
+  out.innerHTML=`<b>${ai}-এর পরামর্শ: ${score} / ${esc(d.max)}</b><br>${esc(r.reason||'')}<br><button type="button" data-oex="use" data-score="${score}" class="${oexB}">এই নম্বর বসাও</button>`;
+}
+let oexStu=null, oexPhoto=null;
+const oexKeys=['guardian','dob','batch','class_name'];
+async function oexProfile(id){
+  const c=getAdminClient(), {data:s,error}=await c.from('students').select('*').eq('id',id).maybeSingle();
+  if(error||!s) throw new Error(error?.message||'স্টুডেন্ট পাওয়া যায়নি');
+  oexStu=s; oexPhoto=null; const photo=await window.oePic(s.id);
+  openModal('স্টুডেন্ট প্রোফাইল',`<div class="space-y-2 text-sm">
+   <img id="p-img" src="${esc(photo||'')}" alt="ছবি নেই" class="w-28 h-32 object-cover rounded-xl border mx-auto">
+   <label class="block text-xs font-bold">ছবি বদলান<input id="p-file" type="file" accept="image/*" class="${oexC}"></label>
+   ${oexF('নাম','p-full_name',s.full_name)}${oexF('Student ID','p-student_id',s.student_id)}${oexF('ফোন','p-phone',s.phone)}${oexF('Details','p-details',s.details)}
+   ${oexF('বাবার নাম','p-guardian',s.guardian)}${oexF('জন্ম তারিখ','p-dob',s.dob,'date')}${oexF('ব্যাচ','p-batch',s.batch)}${oexF('ক্লাস','p-class_name',s.class_name)}
+   <div class="text-xs">${oeRows(Object.entries(s).filter(([k,v])=>v!==null&&v!==''&&!/pin|hash|photo|^id$|device|^(full_name|student_id|phone|details|guardian|dob|batch|class_name)$/.test(k)).map(([k,v])=>[esc(k),typeof v==='object'?JSON.stringify(v):v]))}</div></div>`,
+   `<button type="button" data-oex="psave" class="${oexB}">পরিবর্তন সেভ করুন</button>`,'max-w-md');
+  oex$('p-file').onchange=async e=>{ try{ oexPhoto=await oePhoto(e.target.files[0]); oex$('p-img').src=oexPhoto; }catch{ toast('ছবিটি পড়া যায়নি।','error'); } };
+}
+async function oexPSave(){
+  const c=getAdminClient(), s=oexStu, v=k=>oex$('p-'+k).value.trim();
+  if(!v('full_name')) return toast('নাম লিখুন।','warning');
+  const r=await c.rpc('admin_update_student',{p_student_uuid:s.id,p_full_name:v('full_name'),p_phone:v('phone')||null,p_details:v('details')||null,p_is_active:s.is_active,p_student_id:v('student_id')||null});
+  if(r.error||r.data?.ok===false) throw new Error(r.error?.message||r.data.message);
+  const extra={}; oexKeys.forEach(k=>{ if(v(k)!==String(s[k]??'')) extra[k]=v(k); });
+  if(oexPhoto) extra.photo=oexPhoto;
+  if(Object.keys(extra).length){ const x=await c.rpc('oe_admin_set_student',{p_id:String(s.id),p_data:extra}); if(x.error) throw x.error;
+    if(oexPhoto) await window.oePic(s.id,oexPhoto); }
+  closeModal(); await loadAdminAll(); render(); toast('প্রোফাইল সেভ হয়েছে।','success');
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-oex]'); if(!b) return; const a=b.dataset.oex;
+  if(a==='use'){ const inp=b.closest('[data-aibox]').parentElement.querySelector('[data-grade-q]'); inp.value=b.dataset.score; inp.dispatchEvent(new Event('input',{bubbles:true})); return toast('নম্বর বসেছে। এবার সেভ করে অনুমোদন করুন।','info'); }
+  const fn={gen:oexGen,run:oexRun,save:oexSave,mark:()=>oexMark(b),markall:()=>oexMarkAll(b),sp:()=>oexProfile(b.dataset.id),psave:oexPSave}[a]; if(!fn) return;
+  b.disabled=true; try{ await fn(); }catch(err){ toast(err.message||'কাজটি হয়নি','error'); } b.disabled=false;
+});
 
 (async function boot() {
         const dc=new URLSearchParams(location.search).get('doc')||new URLSearchParams(location.search).get('marksheet');
@@ -11692,6 +11964,16 @@ sign(y+170);save(2);return out;
   }
 
   /* ===== UNIFIED PROFESSIONAL A4 VIEWER MODAL (3 TABS!) ===== */
+
+  // PDF ডিজাইন: একই লেআউট, আলাদা রঙ
+  var K=['#0b1b3b','#173a7a','#1d4ed8','#1e3a8a','#0f172a','#f59e0b','#fde68a','#e0f2fe','#eff6ff','#eef2ff','#f8fafc','#cbd5e1'];
+  function pal(a){var o={};a.split(' ').forEach(function(c,i){o[K[i]]=c;});return o;}
+  var oeTh={maroon:pal('#3f0d16 #6b1423 #8f1d30 #7a1a2b #3b0a12 #c9971c #f7e3a1 #fdf0d5 #fdf6e9 #fbeee0 #fffaf0 #d9bc7a'),
+    green:pal('#052e22 #065f46 #047857 #065f46 #06281e #d97706 #fde68a #d1fae5 #ecfdf5 #e6f7ef #f5fbf8 #a7d8c3'),
+    mono:pal('#111111 #222222 #333333 #222222 #000000 #777777 #eeeeee #f2f2f2 #f7f7f7 #f4f4f4 #fbfbfb #bbbbbb')};
+  (function(){var P=CanvasRenderingContext2D.prototype, m=function(v){return (window.__oePal&&window.__oePal[v])||v;};
+    ['fillStyle','strokeStyle'].forEach(function(k){var d=Object.getOwnPropertyDescriptor(P,k);Object.defineProperty(P,k,{configurable:true,get:d.get,set:function(v){d.set.call(this,m(v));}});});
+    var G=CanvasGradient.prototype, a=G.addColorStop; G.addColorStop=function(o,c){a.call(this,o,m(c));};})();
   async function openProA4Modal(sheetData, initialTab) {
     var activeTab = initialTab || 'answer'; // answer | question | admit
     var brand = getBrand();
@@ -11740,6 +12022,12 @@ if(sheetData.admitOnly)ov.querySelector('[data-a4tab]').parentElement.style.disp
     document.body.style.overflow = 'hidden';
     function close() { ov.remove(); document.body.style.overflow = prevOv; }
     ov.querySelector('#oe-a4p-x').onclick = close;
+    var sel = document.createElement('select');
+    sel.setAttribute('aria-label','PDF ডিজাইন'); sel.style.cssText='padding:8px;border:2px solid #0f172a;border-radius:9px;font-size:12px;font-weight:800';
+    sel.innerHTML='<option value="">ডিজাইন: ক্লাসিক নীল</option><option value="maroon">ডিজাইন: মেরুন-সোনালী</option><option value="green">ডিজাইন: সবুজ</option><option value="mono">ডিজাইন: সাদা-কালো</option>';
+    try { sel.value = localStorage.getItem('oe_pdf_theme') || ''; } catch (e) {}
+    ov.querySelector('#oe-a4p-pdf').parentElement.prepend(sel);
+    sel.onchange = function () { try { localStorage.setItem('oe_pdf_theme', sel.value); } catch (e) {} cache = {}; renderActiveTab(); };
     ov.onclick = function (e) { if (e.target === ov) close(); };
 
     var bBar = ov.querySelector('#oe-a4p-brand-bar');
@@ -11766,7 +12054,8 @@ if(sheetData.admitOnly)ov.querySelector('[data-a4tab]').parentElement.style.disp
     }
 
     async function renderActiveTab() {
-try { await drawActiveTab(); } catch (e) { console.error(e); delete cache[activeTab];
+window.__oePal = oeTh[sel.value] || null;
+try { await drawActiveTab(); window.__oePal = null; } catch (e) { window.__oePal = null; console.error(e); delete cache[activeTab];
 var box = ov.querySelector('#oe-a4p-body');
 box.innerHTML = '<div style="padding:30px;color:#dc2626;font-weight:800;">পেজ তৈরি হয়নি</div><div style="margin-bottom:12px;"></div><button type="button" style="padding:10px 18px;border:0;border-radius:10px;background:#1d4ed8;color:#fff;font-weight:800;">আবার চেষ্টা করুন</button>';
 box.children[1].textContent = e.message || String(e); box.querySelector('button').onclick = renderActiveTab; }
