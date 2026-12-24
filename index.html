@@ -324,9 +324,9 @@ window.oeQrRows=function(d){
 window.oeQrDraw=function(x,text,X,Y,S){
   if(!window.qrcode)throw new Error('QR লাইব্রেরি লোড হয়নি, পেজ রিফ্রেশ করুন');
   qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
-  const q=qrcode(0,'L');q.addData(text);q.make();const n=q.getModuleCount(),m=S/(n+4);
+  const q=qrcode(0,'L');q.addData(text);q.make();const n=q.getModuleCount(),m=Math.max(1,Math.floor(S/(n+4))),o=Math.floor((S-n*m)/2);
   x.fillStyle='#fff';x.fillRect(X,Y,S,S);x.fillStyle='#000';
-  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))x.fillRect(X+(c+2)*m,Y+(r+2)*m,m+.3,m+.3);
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))x.fillRect(X+o+c*m,Y+o+r*m,m,m);
 };
 </script>
 </head>
@@ -4394,7 +4394,33 @@ NOTIFY pgrst, 'reload schema';
         }
       }
 
-      async function callStudentRpc(fnName, params = {}) {
+      async function oeTgOtp(phone, purpose) {
+const r = await fetch(`${state.sb.url}/functions/v1/telegram-otp`, { method:'POST', headers:{'Content-Type':'application/json',apikey:state.sb.key}, body:JSON.stringify({phone,purpose}) });
+const d = await r.json(); if (!d.id) throw new Error(d.message || 'OTP পাঠানো যায়নি');
+return new Promise((done) => {
+const o = document.createElement('div');
+o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.6);display:grid;place-items:center;padding:16px';
+o.innerHTML = `<div style="background:#fff;color:#0f172a;border-radius:16px;padding:20px;width:100%;max-width:340px;display:grid;gap:12px;text-align:center"><b>Telegram OTP</b>${d.link ? `<a href="${d.link}" target="_blank" rel="noopener" style="background:#229ED9;color:#fff;padding:12px;border-radius:10px">Telegram খুলে নম্বর শেয়ার করুন</a>` : '<span>আপনার Telegram-এ OTP পাঠানো হয়েছে।</span>'}<input inputmode="numeric" maxlength="6" placeholder="৬ সংখ্যার OTP" style="border:1px solid #cbd5e1;border-radius:10px;padding:12px;text-align:center"><button type="button" style="background:#1d4ed8;color:#fff;padding:12px;border-radius:10px">যাচাই করুন</button><button type="button">বাতিল</button></div>`;
+document.body.appendChild(o);
+const [ok, no] = o.querySelectorAll('button');
+ok.onclick = () => { const c = normDigits(o.querySelector('input').value.trim()); if (/^\d{6}$/.test(c)) { o.remove(); done({p_otp_id:d.id,p_code:c}); } };
+no.onclick = () => { o.remove(); done(null); };
+});
+}
+async function oeOtpLogin() {
+try {
+const phone = normDigits(document.getElementById('stu-id-inp').value).replace(/\D/g,'').slice(-10);
+if (phone.length !== 10) return toast('উপরের ঘরে ফোন নম্বর লিখুন।','warning');
+const v = await oeTgOtp(phone,'login'); if (!v) return;
+const data = await callStudentRpc('oe_otp_login', v);
+if (!data?.ok) return toast(data?.message || 'লগইন হয়নি','error');
+state.studentSession = { token:data.token, student:data.student, expires_at:data.expires_at };
+writeJson(LS_STU_SES, state.studentSession);
+state.view = 'student_dash';
+await loadStudentDashboard(); await loadStudentNotebook();
+} catch (e) { toast(e.message,'error'); }
+}
+async function callStudentRpc(fnName, params = {}) {
         if (localStorage.getItem(LS_SB_DIS) === '1') {
           throw new RpcError({ code: 'DISABLED', message: 'Supabase is disabled in Settings.', rpc: fnName });
         }
@@ -6013,7 +6039,7 @@ NOTIFY pgrst, 'reload schema';`;
                   <button type="submit" class="oe-login-submit w-full bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-600 hover:from-blue-800 hover:to-cyan-700 text-white text-sm">${esc(t('loginBtn'))} <span class="ml-1">→</span></button>
                 </form>
                 <div class="relative flex items-center gap-3 py-1">
-                  <div class="h-px bg-slate-200 flex-1"></div><span class="text-[11px] text-slate-400 font-semibold">NEW STUDENT?</span><div class="h-px bg-slate-200 flex-1"></div>
+                  <div class="h-px bg-slate-200 flex-1"></div><button type="button" data-action="student-otp-login" class="oe-signup-link text-sm">ফোন + Telegram OTP দিয়ে লগইন</button><div class="h-px bg-slate-200 flex-1"></div>
                 </div>
                 <div class="text-center text-sm text-slate-600">অ্যাকাউন্ট নেই? <button type="button" data-action="student-signup" class="oe-signup-link">Sign Up / নতুন অ্যাকাউন্ট তৈরি করুন</button></div>
                 ${state.stuLoginDiag ? `
@@ -7472,8 +7498,10 @@ ${renderTemplatesEditorCard()}
           const submit = document.getElementById('ss-submit');
           submit.disabled = true; submit.textContent = 'Creating account...';
           try {
-            const data = await callStudentRpc('student_self_register', {
-              p_full_name: name, p_student_id: studentId, p_phone: phone,
+            const otp = await oeTgOtp(phone, 'signup');
+if (!otp) { submit.disabled = false; submit.textContent = 'Create account'; return; }
+const data = await callStudentRpc('oe_otp_register', { ...otp,
+              p_full_name: name, p_student_id: studentId,
               p_details: details || null, p_pin: pin
             });
             if (!data || data.ok !== true || !data.student_id) {
@@ -8134,11 +8162,7 @@ document.getElementById('as-save').onclick = async () => {
           state.idleSinceMs = Date.now();
           state.idleWarned = false;
           if (!state.examRun.isPractice) {
-            sendTelegramAlert(fillTemplate('tg_started', {
-              student_name: tgSafe(state.studentSession?.student?.full_name),
-              student_id: tgSafe(state.studentSession?.student?.student_id),
-              exam_title: tgSafe(data.exam?.title)
-            }), 'started');
+            // start/submit alerts are sent by the database
           }
           state.view = 'exam_runner';
           startExamCountdownTimer();
@@ -8333,7 +8357,7 @@ document.getElementById('as-save').onclick = async () => {
               return `${i+1}. ${tgSafe(q.question_text)}\n${tgSafe(answer)}`;
             })
           ];
-          sendTelegramAlert(reportLines.join('\n'), 'result');
+          // result alert is sent by the database
           await clearDraftDual(run.attemptId);
           stopExamProServices();
           state.receipt = data.result;
@@ -8594,7 +8618,7 @@ document.getElementById('as-save').onclick = async () => {
           const password = document.getElementById('adm-pass-inp').value;
           try {
             const { data, error } = await c.auth.signInWithPassword({ email, password });
-            if (error) { await sendTelegramAlert(`⚠️ <b>Admin login failed</b>\nEmail: ${tgSafe(email)}\nTime: ${new Date().toLocaleString()}`, 'security'); throw error; }
+            if (error) { try { await c.rpc('oe_report_admin_fail', { p_email: email }); } catch {} throw error; }
             state.adminUser = data.user;
             state.view = 'admin';
             await loadAdminAll();
@@ -8705,7 +8729,8 @@ document.getElementById('as-save').onclick = async () => {
         const id = btn.getAttribute('data-id');
         const val = btn.getAttribute('data-val');
 
-        if (act === 'student-signup') openStudentSignupModal();
+        if (act === 'student-otp-login') oeOtpLogin();
+if (act === 'student-signup') openStudentSignupModal();
         else if (act === 'open-diag') openDiagnosticsModal();
         else if (act === 'admin-edit-profile') openAdminProfileModal();
         else if (act === 'open-settings-pin') openSettingsPinModal();
@@ -11577,15 +11602,16 @@ const out=[],save=n=>{drawFooter(x,brand,n,2,A4_H);out.push({pageNo:n,w:A4_W,h:A
 page();
 box(X,52,W,150,NAVY);x.fillStyle='#d4a017';x.fillRect(X,202,W,8);drawCrest(x,X+80,127,48,brand.monogram);
 txt(brand.orgName,A4_W/2+40,108,36,800,'#fff','center',W-200);txt(brand.orgSub||'',A4_W/2+40,143,18,600,'#cbd5e1','center',W-200);
-const QR=await oeSheetQr(sheet,'Admit Card',E);oeQrDraw(x,QR.text,X+W-156,55,144);
+const QR=await oeSheetQr(sheet,'Admit Card',E);
     txt('প্রবেশপত্র  •  ADMIT CARD',A4_W/2+40,182,26,800,'#fbbf24','center');
 txt(exam.title||'Examination',A4_W/2,246,28,800,NAVY,'center',W);
 txt('Admit No: '+ref,X,286,19,800);txt('Status: ELIGIBLE',X+W,286,19,800,'#047857','right');
 let y=band('পরীক্ষার্থীর তথ্য (Candidate Details)',302);
 const top=y;y=table([['নাম (Name)',stu.full_name],['বাবার নাম',me.guardian],['জন্ম তারিখ',oeDob(me.dob)],['রোল নম্বর',me.roll_no||stu.roll_no],['Student ID',stu.student_id],['রেজিস্ট্রেশন নং',me.reg_no||stu.reg_no],['ফোন নম্বর',me.phone||stu.phone],['ক্লাস / ব্যাচ',me.class_name||me.batch||stu.class_name||stu.batch||stu.details],['পরীক্ষা কেন্দ্র',brand.centerName]],y,W-230,43);
-box(X+W-230,top,230,288,'#fff');x.setLineDash([7,5]);x.strokeRect(X+W-205,top+22,180,220);x.setLineDash([]);txt('পাসপোর্ট সাইজ ছবি',X+W-115,top+138,18,700,'#64748b','center');txt('PHOTO',X+W-115,top+270,16,800,NAVY,'center');
-if(pic){x.fillStyle='#fff';x.fillRect(X+W-225,top+5,220,260);x.drawImage(pic,X+W-205,top+22,180,216);}
-y=band('পরীক্ষার সূচি ও পাস নম্বর (Schedule & Marks)',y+22);
+box(X+W-230,top,230,196,'#fff');x.setLineDash([7,5]);x.strokeRect(X+W-185,top+8,140,168);x.setLineDash([]);txt('পাসপোর্ট সাইজ ছবি',X+W-115,top+98,15,700,'#64748b','center');txt('PHOTO',X+W-115,top+191,14,800,NAVY,'center');
+    if(pic){x.fillStyle='#fff';x.fillRect(X+W-186,top+7,142,170);x.drawImage(pic,X+W-185,top+8,140,168);}
+    oeQrDraw(x,QR.text,X+W-208,top+199,186);
+    y=band('পরীক্ষার সূচি ও পাস নম্বর (Schedule & Marks)',y+22);
 y=table([['বিষয় (Subject)',E.subject||'General'],['পরীক্ষা শুরু',start?fmtDate(start):'যেকোনো সময়'],['পরীক্ষা শেষ',end?fmtDate(end):mins?'শুরু করার '+mins+' মিনিট পর':'—']],y,W);
 const tiles=(items,y,col)=>{const w=(W-20)/3;items.forEach((t,i)=>{const px=X+i*(w+10);box(px,y,w,86,col);txt(t[0],px+w/2,y+28,17,700,'#475569','center',w-12);txt(t[1],px+w/2,y+68,30,800,NAVY,'center',w-12);});return y+86;};
 y=tiles([['সময়কাল',mins?mins+' মিনিট':'—'],['পূর্ণমান',total?fmtNum(total):'—'],['মোট প্রশ্ন',res.total_questions||qs.length||'—']],y+10,'#fef3c7');
