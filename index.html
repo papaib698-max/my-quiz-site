@@ -3775,7 +3775,7 @@ function toast(msg, type = 'info') {
         if (old) { old.remove(); return; }
         const p = document.createElement('div'); p.id = 'oe-bell-panel';
         p.style.cssText = 'position:fixed;right:12px;left:12px;top:110px;max-width:420px;margin-left:auto;max-height:60vh;overflow:auto;z-index:9001;background:#fff;color:#0f172a;border-radius:16px;padding:12px;box-shadow:0 16px 50px rgba(0,0,0,.35)';
-        p.innerHTML = '<b>📢 নোটিশ</b>' + (oeNotices.length ? oeNotices.map((x) => `<div style="border-top:1px solid #e2e8f0;padding:8px 0;margin-top:6px;white-space:pre-wrap">${esc(x.message)}<div style="font-size:11px;color:#64748b">${new Date(x.created_at).toLocaleString('bn-IN')}</div><button type="button" data-del="${esc(x.id)}" style="color:#b91c1c;font-weight:800;padding:4px 0">🗑 ডিলিট</button></div>`).join('') : '<div style="padding:10px 0">কোনো নোটিশ নেই</div>');
+        p.innerHTML = '<b>📢 নোটিশ</b>' + (oeNotices.length ? oeNotices.map((x) => `<div data-nid="${esc(x.id)}" style="border-top:1px solid #e2e8f0;padding:8px 0;margin-top:6px;white-space:pre-wrap">${esc(x.message)}<div style="font-size:11px;color:#64748b">${new Date(x.created_at).toLocaleString('bn-IN')}</div><button type="button" data-del="${esc(x.id)}" style="color:#b91c1c;font-weight:800;padding:4px 0">🗑 ডিলিট</button></div>`).join('') : '<div style="padding:10px 0">কোনো নোটিশ নেই</div>');
         p.querySelectorAll('[data-del]').forEach((b) => {
           b.onclick = async () => {
             b.disabled = true;
@@ -3788,6 +3788,13 @@ function toast(msg, type = 'info') {
           };
         });
         document.body.appendChild(p);
+        const mine = oeNotices.filter((x) => x.personal).map((x) => x.id);
+        if (mine.length) callStudentRpc('oe_my_images', { p_token: state.studentSession.token, p_ids: mine }).then((map) => Object.entries(map || {}).forEach(([id, src]) => {
+          const card = p.querySelector(`[data-nid="${CSS.escape(id)}"]`);
+          if (!card || !String(src).startsWith('data:image/')) return;
+          const im = document.createElement('img'); im.src = src; im.style.cssText = 'display:block;max-width:100%;border-radius:8px;margin-top:6px';
+          card.querySelector('[data-del]').before(im);
+        })).catch((e) => console.warn('images', e));
         try { localStorage.setItem(oeSeenKey, String(Date.parse(oeNotices[0]?.created_at) || 0)); } catch {}
         oeDrawBell();
       }
@@ -3842,7 +3849,7 @@ function toast(msg, type = 'info') {
         const batches = [...new Set([...made, ...list.map((s) => s.batch)].filter(Boolean))];
         const classNo = (v) => Number(String(v || '').replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).match(/\d+/)?.[0] || 0);
         const chip = 'border:1.5px solid #cbd5e1;border-radius:10px;padding:9px 6px;font-weight:800;background:#fff;color:#0f172a';
-        const o = oeBox('✉️ মেসেজ পাঠান', `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px"><button type="button" data-mode="all" style="${chip}">সবাই</button><button type="button" data-mode="batch" style="${chip}">ব্যাচ</button><button type="button" data-mode="class" style="${chip}">ক্লাস</button></div><div data-g style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;max-height:22vh;overflow:auto"></div><label style="display:flex;gap:8px;font-weight:800;margin-bottom:6px"><input type="checkbox" data-all>সবাইকে বাছুন <span data-n style="margin-left:auto"></span></label><div data-l style="max-height:30vh;overflow:auto;border:1.5px solid #cbd5e1;border-radius:10px;padding:4px 9px;margin-bottom:8px"></div><textarea data-m rows="4" placeholder="মেসেজ লিখুন" style="${oeIn}"></textarea><button type="button" data-send style="${oeGo}">পাঠান</button>`);
+        const o = oeBox('✉️ মেসেজ পাঠান', `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px"><button type="button" data-mode="all" style="${chip}">সবাই</button><button type="button" data-mode="batch" style="${chip}">ব্যাচ</button><button type="button" data-mode="class" style="${chip}">ক্লাস</button></div><div data-g style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;max-height:22vh;overflow:auto"></div><label style="display:flex;gap:8px;font-weight:800;margin-bottom:6px"><input type="checkbox" data-all>সবাইকে বাছুন <span data-n style="margin-left:auto"></span></label><div data-l style="max-height:30vh;overflow:auto;border:1.5px solid #cbd5e1;border-radius:10px;padding:4px 9px;margin-bottom:8px"></div><textarea data-m rows="4" placeholder="মেসেজ লিখুন" style="${oeIn}"></textarea><label style="display:block;margin-bottom:8px">ছবি (ইচ্ছা হলে)<input data-f type="file" accept="image/*" style="${oeIn}"></label><button type="button" data-send style="${oeGo}">পাঠান</button>`);
         const q = (k) => o.querySelector(`[data-${k}]`);
         const boxes = () => [...q('l').querySelectorAll('input')];
         const count = () => { q('n').textContent = `${boxes().filter((x) => x.checked).length} জন বাছা হয়েছে`; };
@@ -3865,11 +3872,14 @@ function toast(msg, type = 'info') {
         q('all').onchange = () => { boxes().forEach((x) => { x.checked = q('all').checked; }); count(); };
         q('send').onclick = async () => {
           const body = q('m').value.trim(), picked = boxes().filter((x) => x.checked);
-          if (!body || !picked.length) return alert('শিক্ষার্থী বাছুন এবং মেসেজ লিখুন।');
+          const file = q('f').files[0];
+          if ((!body && !file) || !picked.length) return alert('শিক্ষার্থী বাছুন এবং মেসেজ বা ছবি দিন।');
           q('send').disabled = true;
+          let image = null;
+          try { if (file) image = await oeShrink(file); } catch (e) { q('send').disabled = false; return alert(e.message || 'ছবিটি পড়া যায়নি।'); }
           let done = 0, tg = 0, fail = '';
           for (const x of picked) {
-            const r = await c.rpc('oe_send_message', { p_body: body, p_batch: null, p_student: x.value });
+            const r = image ? await c.rpc('oe_send_message_img', { p_body: body, p_student: x.value, p_image: image }) : await c.rpc('oe_send_message', { p_body: body, p_batch: null, p_student: x.value });
             if (r.error) fail = r.error.message;
             else { done++; tg += r.data || 0; x.checked = false; }
           }
@@ -3909,35 +3919,40 @@ function toast(msg, type = 'info') {
           try {
             const id = await callStudentRpc('oe_help_send', { p_token: state.studentSession.token, p_body: body, p_image: f ? await oeShrink(f) : null });
             if (!id) throw new Error('আবার লগইন করুন।');
-            o.remove(); alert('অ্যাডমিনের কাছে পাঠানো হয়েছে।');
+            let token = '';
+            try { token = await callStudentRpc('oe_ticket_token', { p_token: state.studentSession.token, p_id: id }); } catch (e) { console.warn(e); }
+            o.remove(); alert('অ্যাডমিনের কাছে পাঠানো হয়েছে।' + (token ? '\nআপনার টোকন নম্বর: ' + token : ''));
           } catch (e) { b.disabled = false; alert('পাঠানো যায়নি: ' + e.message); }
         };
       }
       window.oeHelpAdmin = async () => {
-        const { data, error } = await getAdminClient().rpc('oe_help_list');
-        if (error) return alert(error.message);
-        const o = oeBox('🆘 শিক্ষার্থীদের সমস্যা', (data || []).map((h) => `<div style="border-top:1px solid #e2e8f0;padding:10px 0"><b>${esc(h.full_name)}</b> (${esc(h.student_id)})<div style="font-size:11px;color:#64748b">${esc(new Date(h.created_at).toLocaleString('en-IN'))}</div><div style="white-space:pre-wrap">${esc(h.body)}</div>${String(h.image || '').startsWith('data:image/') ? `<img src="${esc(h.image)}" style="max-width:100%;border-radius:8px;background:#fff">` : ''}<textarea data-rt rows="2" placeholder="রিপ্লাই লিখুন" style="${oeIn};margin-top:8px"></textarea><button type="button" data-reply="${esc(h.student_id)}" style="${oeGo}">রিপ্লাই পাঠান</button><button type="button" data-del="${esc(h.id)}" style="color:#b91c1c;font-weight:800;padding:10px 0 0">🗑 ডিলিট</button></div>`).join('') || 'এখনো কোনো সমস্যা আসেনি।');
-        o.querySelectorAll('[data-del]').forEach((b) => {
-          b.onclick = async () => {
+        const c = getAdminClient();
+        const { data, error } = await c.rpc('oe_ticket_list');
+        if (error) return alert(/schema cache|does not exist/.test(error.message) ? 'Supabase-এ help_ticket.sql Run করা হয়নি' : error.message);
+        const label = { pending: '⏳ পেন্ডিং', solved: '✅ সমাধান হয়ে গেছে', unsolved: '❌ সমাধান হবে না' };
+        const img = (v) => String(v || '').startsWith('data:image/') ? `<img src="${esc(v)}" style="max-width:100%;border-radius:8px;background:#fff;margin-top:6px">` : '';
+        const when = (v) => esc(new Date(v).toLocaleString('en-IN'));
+        const o = oeBox('🆘 শিক্ষার্থীদের সমস্যা', (data || []).map((h) => `<div data-t="${esc(h.id)}" style="border-top:1px solid #e2e8f0;padding:10px 0"><div style="font-weight:800;color:#1d4ed8">🎫 ${esc(h.token)} · ${label[h.status] || ''}</div><b>${esc(h.full_name)}</b> (${esc(h.student_id)})<div style="font-size:11px;color:#64748b">${when(h.created_at)}</div><div style="white-space:pre-wrap">${esc(h.body)}</div>${img(h.image)}${h.replied_at ? `<div style="background:#f1f5f9;border-radius:8px;padding:8px;margin-top:6px;white-space:pre-wrap"><b>পাঠানো বার্তা</b> (${when(h.replied_at)})\n${esc(h.reply || '—')}${img(h.reply_image)}</div>` : ''}<select data-st style="${oeIn};margin-top:8px">${Object.entries(label).map(([v, t]) => `<option value="${v}"${v === h.status ? ' selected' : ''}>${t}</option>`).join('')}</select><textarea data-rt rows="2" placeholder="বার্তা লিখুন" style="${oeIn}"></textarea><label style="display:block;margin-bottom:8px">ছবি (ইচ্ছা হলে)<input data-f type="file" accept="image/*" style="${oeIn}"></label><button type="button" data-reply style="${oeGo}">স্টুডেন্টকে পাঠান</button><button type="button" data-del style="color:#b91c1c;font-weight:800;padding:10px 0 0">🗑 ডিলিট</button></div>`).join('') || 'কোনো সমস্যা আসেনি');
+        o.querySelectorAll('[data-t]').forEach((card) => {
+          const q = (k) => card.querySelector(`[data-${k}]`), id = card.dataset.t;
+          q('del').onclick = async () => {
+            const b = q('del');
             if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'নিশ্চিত? আবার চাপুন'; return; }
             b.disabled = true;
-            const r = await getAdminClient().rpc('oe_help_delete', { p_id: b.dataset.del });
+            const r = await c.rpc('oe_ticket_delete', { p_id: id });
             if (r.error) { b.disabled = false; return alert(r.error.message); }
-            b.parentElement.remove();
+            card.remove();
           };
-        });
-        o.querySelectorAll('[data-reply]').forEach((b) => {
-          b.onclick = async () => {
-            const input = b.previousElementSibling, text = input.value.trim();
-            if (!text) return alert('রিপ্লাই লিখুন।');
-            b.disabled = true;
-            const c = getAdminClient();
-            const st = await c.from('students').select('id').eq('student_id', b.dataset.reply).single();
-            const r = st.error ? st : await c.rpc('oe_send_message', { p_body: 'হেল্প রিপ্লাই: ' + text, p_batch: null, p_student: st.data.id });
-            b.disabled = false;
-            if (r.error) return alert(r.error.message);
-            input.value = '';
-            alert(r.data ? 'নোটিফিকেশন ও Telegram-এ পাঠানো হয়েছে।' : 'নোটিফিকেশনে পাঠানো হয়েছে। এই শিক্ষার্থীর Telegram লিঙ্ক করা নেই।');
+          q('reply').onclick = async () => {
+            const text = q('rt').value.trim(), file = q('f').files[0], status = q('st').value;
+            if (!text && !file) return alert('বার্তা লিখুন বা ছবি দিন।');
+            q('reply').disabled = true;
+            try {
+              const r = await c.rpc('oe_ticket_reply', { p_id: id, p_status: status, p_reply: text, p_image: file ? await oeShrink(file) : null });
+              if (r.error) throw r.error;
+              alert(r.data ? 'নোটিফিকেশন ও Telegram-এ পাঠানো হয়েছে।' : 'নোটিফিকেশনে পাঠানো হয়েছে। এই শিক্ষার্থীর Telegram লিঙ্ক করা নেই।');
+              o.remove(); window.oeHelpAdmin();
+            } catch (e) { q('reply').disabled = false; alert('পাঠানো যায়নি: ' + e.message); }
           };
         });
       };
