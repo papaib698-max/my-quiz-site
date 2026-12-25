@@ -3754,24 +3754,39 @@ function toast(msg, type = 'info') {
       const oeSeenKey = 'oe_notice_seen';
       const oeSeen = () => { try { return Number(localStorage.getItem(oeSeenKey)) || 0; } catch { return 0; } };
       function oeDrawBell() {
-        let btn = document.getElementById('oe-bell');
+        let bar = document.getElementById('oe-stu-bar');
         if (state.view !== 'student_dash' || !state.studentSession?.token) {
-          btn?.remove(); document.getElementById('oe-bell-panel')?.remove(); return;
+          bar?.remove(); document.getElementById('oe-bell-panel')?.remove(); return;
         }
-        if (!btn) {
-          btn = document.createElement('button'); btn.id = 'oe-bell'; btn.type = 'button';
-          btn.style.cssText = 'position:fixed;right:16px;bottom:20px;z-index:9000;background:#d97706;color:#fff;border:0;border-radius:30px;padding:13px 17px;font-weight:800;box-shadow:0 8px 24px rgba(0,0,0,.3)';
-          btn.onclick = oeTogglePanel; document.body.appendChild(btn);
+        const host = document.querySelector('main'); if (!host) return;
+        if (!bar || !host.contains(bar)) {
+          bar?.remove(); bar = document.createElement('div'); bar.id = 'oe-stu-bar';
+          bar.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;margin-bottom:10px';
+          bar.innerHTML = '<button type="button" id="oe-bell" style="background:#d97706;color:#fff;border-radius:12px;padding:9px 14px;font-weight:800"></button><button type="button" id="oe-help" style="background:#1d4ed8;color:#fff;border-radius:12px;padding:9px 14px;font-weight:800">🆘 হেল্প</button>';
+          host.prepend(bar);
+          bar.querySelector('#oe-bell').onclick = oeTogglePanel; bar.querySelector('#oe-help').onclick = oeHelp;
         }
         const n = oeNotices.filter((x) => Date.parse(x.created_at) > oeSeen()).length;
-        btn.textContent = n ? `🔔 নোটিশ (${n})` : '🔔 নোটিশ';
+        const txt = n ? `🔔 নোটিশ (${n})` : '🔔 নোটিশ', btn = bar.querySelector('#oe-bell');
+        if (btn.textContent !== txt) btn.textContent = txt;
       }
       function oeTogglePanel() {
         const old = document.getElementById('oe-bell-panel');
         if (old) { old.remove(); return; }
         const p = document.createElement('div'); p.id = 'oe-bell-panel';
-        p.style.cssText = 'position:fixed;right:12px;left:12px;bottom:80px;max-width:420px;margin-left:auto;max-height:60vh;overflow:auto;z-index:9001;background:#fff;color:#0f172a;border-radius:16px;padding:12px;box-shadow:0 16px 50px rgba(0,0,0,.35)';
-        p.innerHTML = '<b>📢 নোটিশ</b>' + (oeNotices.length ? oeNotices.map((x) => `<div style="border-top:1px solid #e2e8f0;padding:8px 0;margin-top:6px;white-space:pre-wrap">${esc(x.message)}<div style="font-size:11px;color:#64748b">${new Date(x.created_at).toLocaleString('bn-IN')}</div></div>`).join('') : '<div style="padding:10px 0">কোনো নোটিশ নেই</div>');
+        p.style.cssText = 'position:fixed;right:12px;left:12px;top:110px;max-width:420px;margin-left:auto;max-height:60vh;overflow:auto;z-index:9001;background:#fff;color:#0f172a;border-radius:16px;padding:12px;box-shadow:0 16px 50px rgba(0,0,0,.35)';
+        p.innerHTML = '<b>📢 নোটিশ</b>' + (oeNotices.length ? oeNotices.map((x) => `<div style="border-top:1px solid #e2e8f0;padding:8px 0;margin-top:6px;white-space:pre-wrap">${esc(x.message)}<div style="font-size:11px;color:#64748b">${new Date(x.created_at).toLocaleString('bn-IN')}</div><button type="button" data-del="${esc(x.id)}" style="color:#b91c1c;font-weight:800;padding:4px 0">🗑 ডিলিট</button></div>`).join('') : '<div style="padding:10px 0">কোনো নোটিশ নেই</div>');
+        p.querySelectorAll('[data-del]').forEach((b) => {
+          b.onclick = async () => {
+            b.disabled = true;
+            const id = b.dataset.del;
+            try { await callStudentRpc('oe_hide_notice', { p_token: state.studentSession.token, p_ids: [id] }); }
+            catch (e) { b.disabled = false; return alert('ডিলিট হয়নি: ' + e.message); }
+            oeNotices = oeNotices.filter((x) => String(x.id) !== id);
+            state.activeBroadcasts = state.activeBroadcasts.filter((x) => String(x.id) !== id);
+            b.parentElement.remove(); renderBroadcastBarOnly(); oeDrawBell();
+          };
+        });
         document.body.appendChild(p);
         try { localStorage.setItem(oeSeenKey, String(Date.parse(oeNotices[0]?.created_at) || 0)); } catch {}
         oeDrawBell();
@@ -3788,6 +3803,16 @@ function toast(msg, type = 'info') {
             state.activeBroadcasts = oeNotices.filter((x) => Date.parse(x.expires_at) > Date.now() && !state.dismissedBroadcastIds.has(x.id));
           }
         } catch (e) { console.warn('notice', e); }
+        try {
+          const mine = (await callStudentRpc('oe_my_messages', { p_token: token })) || [];
+          oeNotices = oeNotices.filter((x) => !x.personal).concat(mine.map((m) => ({ ...m, personal: true, expires_at: m.created_at }))).sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at));
+        } catch (e) { console.warn('messages', e); }
+        try {
+          const hidden = (await callStudentRpc('oe_hide_notice', { p_token: token, p_ids: [] })) || [];
+          const keep = (x) => Date.parse(x.created_at) > Date.now() - 864e5 && !hidden.includes(String(x.id));
+          oeNotices = oeNotices.filter(keep);
+          state.activeBroadcasts = state.activeBroadcasts.filter(keep);
+        } catch (e) { console.warn('hidden', e); }
         oeBusy = false;
         const top = state.activeBroadcasts[0]?.id || '';
         if (top && top !== oeLastTop) playAlertTone(760, 200);
@@ -3797,6 +3822,149 @@ function toast(msg, type = 'info') {
         oeLastTop = top;
         oeDrawBell();
       }
+      /* === মেসেজ, হেল্প, লাইভ ডিটেলস === */
+      function oeBox(title, html) {
+        const o = document.createElement('div');
+        o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:10px';
+        o.innerHTML = `<div style="background:#fff;color:#0f172a;border-radius:16px;width:100%;max-width:560px;max-height:92vh;overflow:auto;padding:14px;font-size:14px"><div style="display:flex;justify-content:space-between;margin-bottom:10px"><b>${esc(title)}</b><button type="button" data-x>✕</button></div><div data-b>${html}</div></div>`;
+        o.querySelector('[data-x]').onclick = () => o.remove();
+        document.body.appendChild(o); return o;
+      }
+      const oeIn = 'width:100%;border:1.5px solid #cbd5e1;border-radius:10px;padding:9px;margin-bottom:8px;background:#fff;color:#0f172a';
+      const oeGo = 'width:100%;background:#1d4ed8;color:#fff;border-radius:10px;padding:11px;font-weight:800';
+      window.oeMsgAdmin = async () => {
+        const c = getAdminClient();
+        const { data, error } = await c.from('students').select('*').order('full_name');
+        if (error) return alert(error.message);
+        const list = data.filter((s) => s.is_active !== false && !s.deleted_at);
+        let made = [];
+        try { made = (await c.rpc('oe_batches')).data || []; } catch (e) { console.warn(e); }
+        const batches = [...new Set([...made, ...list.map((s) => s.batch)].filter(Boolean))];
+        const classNo = (v) => Number(String(v || '').replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).match(/\d+/)?.[0] || 0);
+        const chip = 'border:1.5px solid #cbd5e1;border-radius:10px;padding:9px 6px;font-weight:800;background:#fff;color:#0f172a';
+        const o = oeBox('✉️ মেসেজ পাঠান', `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px"><button type="button" data-mode="all" style="${chip}">সবাই</button><button type="button" data-mode="batch" style="${chip}">ব্যাচ</button><button type="button" data-mode="class" style="${chip}">ক্লাস</button></div><div data-g style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;max-height:22vh;overflow:auto"></div><label style="display:flex;gap:8px;font-weight:800;margin-bottom:6px"><input type="checkbox" data-all>সবাইকে বাছুন <span data-n style="margin-left:auto"></span></label><div data-l style="max-height:30vh;overflow:auto;border:1.5px solid #cbd5e1;border-radius:10px;padding:4px 9px;margin-bottom:8px"></div><textarea data-m rows="4" placeholder="মেসেজ লিখুন" style="${oeIn}"></textarea><button type="button" data-send style="${oeGo}">পাঠান</button>`);
+        const q = (k) => o.querySelector(`[data-${k}]`);
+        const boxes = () => [...q('l').querySelectorAll('input')];
+        const count = () => { q('n').textContent = `${boxes().filter((x) => x.checked).length} জন বাছা হয়েছে`; };
+        const fill = (match, empty) => { q('all').checked = false; q('l').innerHTML = (match ? list.filter(match) : []).map((s) => `<label style="display:flex;gap:8px;padding:7px 0"><input type="checkbox" value="${esc(s.id)}">${esc(s.full_name)} (${esc(s.student_id)})</label>`).join('') || `<div style="padding:7px 0;color:#64748b">${empty || 'কোনো শিক্ষার্থী নেই'}</div>`; count(); };
+        const mark = (all, on) => all.forEach((b) => { const sel = b === on; b.style.background = sel ? '#1d4ed8' : '#fff'; b.style.color = sel ? '#fff' : '#0f172a'; });
+        const modes = [...o.querySelectorAll('[data-mode]')];
+        const setMode = (btn) => {
+          mark(modes, btn);
+          const mode = btn.dataset.mode;
+          if (mode === 'all') { q('g').innerHTML = ''; return fill(() => true); }
+          const items = mode === 'batch' ? batches.map((n) => [n, n, list.filter((s) => s.batch === n).length]) : [...Array(12)].map((_, i) => [i + 1, 'Class ' + (i + 1), list.filter((s) => classNo(s.class_name) === i + 1).length]);
+          q('g').innerHTML = items.map(([v, label, n]) => `<button type="button" data-v="${esc(v)}" style="${chip}">${esc(label)} (${n})</button>`).join('') || 'কোনো ব্যাচ তৈরি করা নেই';
+          fill(null, mode === 'batch' ? 'উপর থেকে ব্যাচ বাছুন' : 'উপর থেকে ক্লাস বাছুন');
+          const chips = [...q('g').querySelectorAll('button')];
+          chips.forEach((b) => { b.onclick = () => { mark(chips, b); fill(mode === 'batch' ? (s) => s.batch === b.dataset.v : (s) => classNo(s.class_name) === Number(b.dataset.v)); }; });
+        };
+        modes.forEach((b) => { b.onclick = () => setMode(b); });
+        setMode(modes[0]);
+        q('l').onchange = count;
+        q('all').onchange = () => { boxes().forEach((x) => { x.checked = q('all').checked; }); count(); };
+        q('send').onclick = async () => {
+          const body = q('m').value.trim(), picked = boxes().filter((x) => x.checked);
+          if (!body || !picked.length) return alert('শিক্ষার্থী বাছুন এবং মেসেজ লিখুন।');
+          q('send').disabled = true;
+          let done = 0, tg = 0, fail = '';
+          for (const x of picked) {
+            const r = await c.rpc('oe_send_message', { p_body: body, p_batch: null, p_student: x.value });
+            if (r.error) fail = r.error.message;
+            else { done++; tg += r.data || 0; x.checked = false; }
+          }
+          count();
+          if (fail) { q('send').disabled = false; return alert(`${done} জনকে গেছে, ${picked.length - done} জনকে যায়নি: ${fail}`); }
+          alert(`${done} জনের নোটিফিকেশনে পাঠানো হয়েছে। এর মধ্যে ${tg} জনের Telegram লিঙ্ক করা আছে।`);
+          o.remove();
+        };
+      };
+      const oeShrink = async (file) => {
+        // ছোট ছবি যেমন আছে তেমনই যাবে, তাই canvas-এ কালো হওয়ার সুযোগ নেই
+        if (/^image\/(jpeg|png|webp)$/.test(file.type) && file.size <= 700000) {
+          return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+        }
+        const im = new Image(), u = URL.createObjectURL(file);
+        try {
+          im.src = u;
+          await im.decode();
+          const k = Math.min(1, 1280 / Math.max(im.width, im.height)), v = document.createElement('canvas');
+          v.width = Math.round(im.width * k); v.height = Math.round(im.height * k);
+          const x = v.getContext('2d');
+          x.fillStyle = '#fff'; x.fillRect(0, 0, v.width, v.height);
+          x.drawImage(im, 0, 0, v.width, v.height);
+          const t = document.createElement('canvas'); t.width = t.height = 32;
+          const tx = t.getContext('2d'); tx.drawImage(v, 0, 0, 32, 32);
+          if (tx.getImageData(0, 0, 32, 32).data.every((n, i) => i % 4 === 3 || n < 8)) throw new Error('ছবিটা পুরো কালো আসছে। অন্য স্ক্রিনশট দিন।');
+          return v.toDataURL('image/jpeg', 0.8);
+        } finally { URL.revokeObjectURL(u); }
+      };
+      function oeHelp() {
+        const o = oeBox('🆘 হেল্প', `<textarea data-m rows="5" placeholder="আপনার সমস্যা লিখুন" style="${oeIn}"></textarea><label style="display:block;margin-bottom:8px">স্ক্রিনশট বা ছবি (ইচ্ছা হলে)<input data-f type="file" accept="image/*" style="${oeIn}"></label><button type="button" data-send style="${oeGo}">পাঠান</button>`);
+        const b = o.querySelector('[data-send]');
+        b.onclick = async () => {
+          const body = o.querySelector('[data-m]').value.trim(), f = o.querySelector('[data-f]').files[0];
+          if (!body && !f) return alert('সমস্যা লিখুন বা ছবি দিন।');
+          b.disabled = true;
+          try {
+            const id = await callStudentRpc('oe_help_send', { p_token: state.studentSession.token, p_body: body, p_image: f ? await oeShrink(f) : null });
+            if (!id) throw new Error('আবার লগইন করুন।');
+            o.remove(); alert('অ্যাডমিনের কাছে পাঠানো হয়েছে।');
+          } catch (e) { b.disabled = false; alert('পাঠানো যায়নি: ' + e.message); }
+        };
+      }
+      window.oeHelpAdmin = async () => {
+        const { data, error } = await getAdminClient().rpc('oe_help_list');
+        if (error) return alert(error.message);
+        const o = oeBox('🆘 শিক্ষার্থীদের সমস্যা', (data || []).map((h) => `<div style="border-top:1px solid #e2e8f0;padding:10px 0"><b>${esc(h.full_name)}</b> (${esc(h.student_id)})<div style="font-size:11px;color:#64748b">${esc(new Date(h.created_at).toLocaleString('en-IN'))}</div><div style="white-space:pre-wrap">${esc(h.body)}</div>${String(h.image || '').startsWith('data:image/') ? `<img src="${esc(h.image)}" style="max-width:100%;border-radius:8px;background:#fff">` : ''}<textarea data-rt rows="2" placeholder="রিপ্লাই লিখুন" style="${oeIn};margin-top:8px"></textarea><button type="button" data-reply="${esc(h.student_id)}" style="${oeGo}">রিপ্লাই পাঠান</button><button type="button" data-del="${esc(h.id)}" style="color:#b91c1c;font-weight:800;padding:10px 0 0">🗑 ডিলিট</button></div>`).join('') || 'এখনো কোনো সমস্যা আসেনি।');
+        o.querySelectorAll('[data-del]').forEach((b) => {
+          b.onclick = async () => {
+            if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'নিশ্চিত? আবার চাপুন'; return; }
+            b.disabled = true;
+            const r = await getAdminClient().rpc('oe_help_delete', { p_id: b.dataset.del });
+            if (r.error) { b.disabled = false; return alert(r.error.message); }
+            b.parentElement.remove();
+          };
+        });
+        o.querySelectorAll('[data-reply]').forEach((b) => {
+          b.onclick = async () => {
+            const input = b.previousElementSibling, text = input.value.trim();
+            if (!text) return alert('রিপ্লাই লিখুন।');
+            b.disabled = true;
+            const c = getAdminClient();
+            const st = await c.from('students').select('id').eq('student_id', b.dataset.reply).single();
+            const r = st.error ? st : await c.rpc('oe_send_message', { p_body: 'হেল্প রিপ্লাই: ' + text, p_batch: null, p_student: st.data.id });
+            b.disabled = false;
+            if (r.error) return alert(r.error.message);
+            input.value = '';
+            alert(r.data ? 'নোটিফিকেশন ও Telegram-এ পাঠানো হয়েছে।' : 'নোটিফিকেশনে পাঠানো হয়েছে। এই শিক্ষার্থীর Telegram লিঙ্ক করা নেই।');
+          };
+        });
+      };
+      async function oeLiveDetail(id, name) {
+        const o = oeBox(name, 'লোড হচ্ছে...'), box = o.querySelector('[data-b]');
+        const load = async () => {
+          if (!o.isConnected) return;
+          const { data, error } = await getAdminClient().rpc('admin_get_attempt_review_mixed', { p_attempt_id: id });
+          if (error) box.textContent = error.message;
+          else {
+            const rows = data || [];
+            const given = (r) => [r.selected_option, [].concat(r.selected_multi || []).join(', '), r.answer_text].filter((x) => x && x !== '{}').map((x) => typeof x === 'object' ? JSON.stringify(x) : String(x)).join(' | ');
+            box.innerHTML = `<b>উত্তর দিয়েছে ${rows.filter((r) => given(r) || r.answer_image_url).length} / ${rows.length}</b>` + rows.map((r, i) => `<div style="border-top:1px solid #e2e8f0;padding:8px 0"><div><b>${i + 1}.</b> ${esc(String(r.question_text || '').replace(/<[^>]*>/g, ' '))}</div>${['a', 'b', 'c', 'd'].filter((k) => r['option_' + k]).map((k) => `<div style="font-size:12px;color:#475569">${k.toUpperCase()}. ${esc(r['option_' + k])}</div>`).join('')}<div style="font-weight:800;color:${given(r) ? '#1d4ed8' : '#b45309'}">উত্তর: ${esc(given(r) || (r.answer_image_url ? 'ছবি' : 'এখনো দেয়নি'))}</div>${/^https?:|^data:image\//.test(r.answer_image_url || '') ? `<img src="${esc(r.answer_image_url)}" style="max-width:100%">` : ''}<div style="font-size:11px;color:#166534">সঠিক: ${esc(String([].concat(r.correct_multi || []).join(', ') || r.correct_option || '-'))}</div></div>`).join('');
+          }
+          setTimeout(load, 5000);
+        };
+        load();
+      }
+      document.addEventListener('click', (e) => {
+        const list = e.target.closest?.('#oe-lv3-list');
+        if (!list || e.target.closest('button,a,input,select')) return;
+        let card = e.target; while (card.parentElement && card.parentElement !== list) card = card.parentElement;
+        const btn = card.querySelector('[data-lv3][data-id]');
+        if (btn) oeLiveDetail(btn.dataset.id, card.querySelector('[data-name]')?.dataset.name || 'শিক্ষার্থীর বিস্তারিত');
+      });
+      new MutationObserver(() => { if (state.view === 'student_dash' && state.studentSession?.token && !document.getElementById('oe-bell') && document.querySelector('main')) oeDrawBell(); }).observe(document.body, { childList: true, subtree: true });
+
       setInterval(oePollNotices, 8000);
       setTimeout(oePollNotices, 1500);
 
@@ -6008,9 +6176,9 @@ NOTIFY pgrst, 'reload schema';`;
                 ${state.pwaPrompt ? `<button type="button" data-action="install-pwa" class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-xs font-bold">📲 Install</button>` : ""}
                 <button type="button" data-action="toggle-lang" class="px-2.5 py-1 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">${state.lang === 'bn' ? 'EN' : 'বাংলা'}</button>
                 ${oeAvatar()}
-                <button type="button" data-action="open-settings-pin" class="w-8 h-8 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center text-slate-700" aria-label="Settings">
+                ${['student_dash','exam_runner','receipt'].includes(state.view) ? '' : `<button type="button" data-action="open-settings-pin" class="w-8 h-8 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center text-slate-700" aria-label="Settings">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                </button>
+                </button>`}
               </div>
             </div>
           </header>
@@ -7405,7 +7573,9 @@ ${renderTemplatesEditorCard()}
               </div>
               <div class="oe-tab-strip flex gap-1.5 pb-1 max-w-full">
                 ${tabs.map(([id, lbl]) => `<button type="button" data-action="adm-tab" data-id="${id}" class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 ${state.adminTab === id ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700'}">${esc(lbl)}</button>`).join('')}
-                <button type="button" onclick="oeMsAdmin()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700">📜 রেজাল্ট তৈরি</button>
+                <button type="button" onclick="oeMsgAdmin()" class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 bg-white border border-slate-200 text-slate-700">✉️ মেসেজ</button>
+          <button type="button" onclick="oeHelpAdmin()" class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 bg-white border border-slate-200 text-slate-700">🆘 হেল্প</button>
+          <button type="button" onclick="oeMsAdmin()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700">📜 রেজাল্ট তৈরি</button>
               </div>
               <div class="flex gap-1.5 shrink-0">
                 <button type="button" data-action="adm-refresh" class="px-3 py-1.5 rounded-xl border bg-white text-xs font-bold">${esc(t('refresh'))}</button>
@@ -10666,27 +10836,23 @@ document.addEventListener('click',async e=>{
         : '<span style="background:#fef3c7;color:#92400e;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:800;">Offline • ' + esc(fmtAgo(a.sec)) + '</span>');
     var barClr = a.is_locked ? '#dc2626' : (a.is_online ? '#16a34a' : '#d97706');
 
-    return '<div style="border:1.5px solid ' + bd + ';background:' + bg + ';border-radius:14px;padding:11px;margin-bottom:10px;text-align:left;box-shadow:0 2px 8px rgba(15,23,42,.05);">' +
-      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
-      '<div style="min-width:0;"><b style="font-size:13.5px;color:#0f172a;">' + esc(a.student_name) + '</b> ' +
-      '<span style="font-size:11px;color:#475569;font-family:monospace;background:#f1f5f9;padding:1px 6px;border-radius:6px;">' + esc(a.student_id) + '</span>' +
-      '<div style="font-size:11px;color:#64748b;margin-top:2px;">' + esc(a.exam_title) + '</div></div>' +
-      '<div style="flex:none;">' + badge + '</div></div>' +
-      '<div style="margin-top:8px;">' +
-      '<div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#334155;margin-bottom:3px;"><span>উত্তর অগ্রগতি</span><span>' + a.answered + ' / ' + a.total + ' (' + a.pct + '%)</span></div>' +
-      '<div style="height:7px;background:#e2e8f0;border-radius:99px;overflow:hidden;"><div style="height:100%;width:' + a.pct + '%;background:' + barClr + ';border-radius:99px;"></div></div></div>' +
-      '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;font-size:11.5px;font-weight:700;">' +
-      '<span style="padding:3px 8px;border-radius:8px;background:' + (a.ram_ex >= 2 ? '#fee2e2;color:#991b1b' : '#f1f5f9;color:#1e293b') + ';">র‍্যাম/ট্যাব: ' + a.ram_ex + '/' + a.max_v + '</span>' +
-      (a.has_exact ? '<span style="padding:3px 8px;border-radius:8px;background:' + (a.paste_c > 0 ? '#fee2e2;color:#991b1b' : '#f1f5f9;color:#1e293b') + ';">পেস্ট চেষ্টা: ' + a.paste_c + '</span>' : '') +
-      '<span style="padding:3px 8px;border-radius:8px;background:#f1f5f9;color:#1e293b;">Violation: ' + a.violations + '</span>' +
-      (a.idle_flags > 0 ? '<span style="padding:3px 8px;border-radius:8px;background:#fef3c7;color:#92400e;">নিষ্ক্রিয়: ' + a.idle_flags + '</span>' : '') +
-      '</div>' +
-      '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;padding-top:8px;border-top:1px dashed rgba(148,163,184,.5);">' +
-      (a.is_locked ? '<button type="button" data-lv3="unlock" data-id="' + esc(a.attempt_id) + '" style="background:#059669;color:#fff;border:0;border-radius:9px;padding:6px 11px;font-size:11.5px;font-weight:800;cursor:pointer;">🔓 Unlock</button>' : '') +
-      '<button type="button" data-lv3="extra" data-id="' + esc(a.attempt_id) + '" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:9px;padding:6px 10px;font-size:11.5px;font-weight:800;cursor:pointer;">+5m সময়</button>' +
-      '<button type="button" data-lv3="log" data-id="' + esc(a.attempt_id) + '" data-name="' + esc(a.student_name) + '" style="background:#f8fafc;color:#0f172a;border:1px solid #cbd5e1;border-radius:9px;padding:6px 10px;font-size:11.5px;font-weight:800;cursor:pointer;">📜 লগ</button>' +
-      '<button type="button" data-lv3="force" data-id="' + esc(a.attempt_id) + '" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:9px;padding:6px 10px;font-size:11.5px;font-weight:800;cursor:pointer;">Force Submit</button>' +
-      '</div></div>';
+      var st = a.is_locked ? 'lock' : (a.is_online ? 'on' : 'off');
+      var btn = function (act, cls, label) { return '<button type="button" class="lx-btn ' + cls + '" data-lv3="' + act + '" data-id="' + esc(a.attempt_id) + '" data-name="' + esc(a.student_name) + '">' + label + '</button>'; };
+      var tag = function (hot, text) { return '<span class="' + (hot ? 'hot' : '') + '">' + text + '</span>'; };
+      return '<div class="lx-card lx-' + st + '">' +
+        '<div class="lx-top"><div class="lx-av">' + esc(String(a.student_name || '?').trim().charAt(0).toUpperCase()) + '<i></i></div>' +
+        '<div class="lx-who"><b>' + esc(a.student_name) + '</b> <em>' + esc(a.student_id) + '</em><small>' + esc(a.exam_title) + '</small>' + badge + '</div></div>' +
+        '<div class="lx-metrics">' +
+        '<div><span>অগ্রগতি</span><div class="lx-ring" style="--p:' + (Number(a.pct) || 0) + '"><u>' + a.pct + '%</u></div><small>' + a.answered + ' / ' + a.total + '</small></div>' +
+        '<div><span>শেষ অ্যাক্টিভিটি</span><strong>' + esc(fmtAgo(a.sec)) + '</strong></div>' +
+        '<div><span>Violation</span><strong class="lx-red">' + a.violations + '</strong></div></div>' +
+        '<div class="lx-bar"><i style="width:' + (Number(a.pct) || 0) + '%"></i></div>' +
+        '<div class="lx-tags">' + tag(a.ram_ex >= 2, 'র‍্যাম/ট্যাব: ' + a.ram_ex + '/' + a.max_v) +
+        (a.has_exact ? tag(a.paste_c > 0, 'পেস্ট চেষ্টা: ' + a.paste_c) : '') +
+        (a.idle_flags > 0 ? tag(true, 'নিষ্ক্রিয়: ' + a.idle_flags) : '') + '</div>' +
+        '<div class="lx-actions">' + (a.is_locked ? btn('unlock', 'g', '🔓 Unlock') : '') +
+        btn('extra', 'b', '⏱ +5 মিনিট') + btn('log', 'p', '📜 অ্যাক্টিভিটি লগ') + btn('force', 'r', 'Force Submit') +
+        '</div></div>';
   }
 
   function paintListOnly() {
@@ -10720,11 +10886,11 @@ document.addEventListener('click',async e=>{
           : 'background:#f8fafc;color:#1e293b;border:1.5px solid #e2e8f0;border-radius:11px;padding:7px 4px;font-size:11px;font-weight:800;cursor:pointer;';
       };
       statsEl.innerHTML =
-        '<button type="button" data-flt="all" style="' + chipStyle(curFilter === 'all', '#0f172a') + '"><div style="font-size:16px;">' + allLive.length + '</div>সব</button>' +
-        '<button type="button" data-flt="online" style="' + chipStyle(curFilter === 'online', '#16a34a') + '"><div style="font-size:16px;">' + onlineN + '</div>Live</button>' +
-        '<button type="button" data-flt="offline" style="' + chipStyle(curFilter === 'offline', '#d97706') + '"><div style="font-size:16px;">' + offN + '</div>Offline</button>' +
-        '<button type="button" data-flt="locked" style="' + chipStyle(curFilter === 'locked', '#dc2626') + '"><div style="font-size:16px;">' + lockN + '</div>লকড</button>' +
-        '<button type="button" data-flt="not_started" style="' + chipStyle(curFilter === 'not_started', '#475569') + '"><div style="font-size:16px;">' + allNs.length + '</div>বাকি</button>';
+        '<button type="button" data-flt="all" aria-pressed="' + (curFilter === 'all') + '" style="' + chipStyle(curFilter === 'all', '#0f172a') + '"><div style="font-size:16px;">' + allLive.length + '</div>সব</button>' +
+        '<button type="button" data-flt="online" aria-pressed="' + (curFilter === 'online') + '" style="' + chipStyle(curFilter === 'online', '#16a34a') + '"><div style="font-size:16px;">' + onlineN + '</div>Live</button>' +
+        '<button type="button" data-flt="offline" aria-pressed="' + (curFilter === 'offline') + '" style="' + chipStyle(curFilter === 'offline', '#d97706') + '"><div style="font-size:16px;">' + offN + '</div>Offline</button>' +
+        '<button type="button" data-flt="locked" aria-pressed="' + (curFilter === 'locked') + '" style="' + chipStyle(curFilter === 'locked', '#dc2626') + '"><div style="font-size:16px;">' + lockN + '</div>লকড</button>' +
+        '<button type="button" data-flt="not_started" aria-pressed="' + (curFilter === 'not_started') + '" style="' + chipStyle(curFilter === 'not_started', '#475569') + '"><div style="font-size:16px;">' + allNs.length + '</div>বাকি</button>';
       statsEl.querySelectorAll('[data-flt]').forEach(function (b) {
         b.onclick = function () { curFilter = b.getAttribute('data-flt'); paintListOnly(); };
       });
@@ -10886,8 +11052,8 @@ document.addEventListener('click',async e=>{
     ov.id = 'oe-lv3-ov';
     ov.style.cssText = 'position:fixed;inset:0;z-index:210002;background:rgba(15,23,42,.82);display:flex;align-items:center;justify-content:center;padding:8px;font-family:' + FONT;
     ov.innerHTML =
-      '<div style="background:#fff;width:100%;max-width:680px;max-height:94vh;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 26px 70px rgba(0,0,0,.42);">' +
-      '<div style="background:linear-gradient(120deg,#0f172a,#1e3a8a);color:#fff;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
+      '<div class="lx-box" style="background:#fff;width:100%;max-width:680px;max-height:94vh;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 26px 70px rgba(0,0,0,.42);">' +
+      '<div class="lx-head" style="background:linear-gradient(120deg,#0f172a,#1e3a8a);color:#fff;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
       '<b style="font-size:14.5px;">🔴 এক্সাম লাইভ অ্যাকশন ও অ্যান্টি-চিট <span style="font-size:10px;background:#16a34a;padding:2px 7px;border-radius:99px;margin-left:4px;">v3</span></b>' +
       '<div style="display:flex;gap:6px;">' +
       '<button type="button" id="oe-lv3-ref" style="background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">↻ রিফ্রেশ</button>' +
@@ -12567,5 +12733,40 @@ if(window.toast)window.toast('This is copy message','warning');
 }},true);
 })();
 </script>
+<style id="oe-lv3-skin">
+#oe-lv3-ov .lx-box{max-width:920px!important;background:#eef3fd!important;border-radius:22px!important}
+#oe-lv3-ov .lx-head{background:linear-gradient(120deg,#061a4a,#0b2f86 60%,#4338ca)!important;padding:16px!important}
+#oe-lv3-ov .lx-head button{min-height:36px;white-space:nowrap}
+#oe-lv3-body{padding:12px!important}
+#oe-lv3-exam,#oe-lv3-q{min-height:44px;border:1px solid #d5e0f7!important;border-radius:13px!important;background:#fff!important;color:#0f172a}
+#oe-lv3-bc,#oe-lv3-pause{min-height:44px;border-radius:13px!important}
+#oe-lv3-stats{grid-template-columns:repeat(auto-fit,minmax(92px,1fr))!important;gap:8px!important}
+#oe-lv3-stats button{color:#fff!important;border:3px solid transparent!important;border-radius:16px!important;padding:10px 4px!important;background:linear-gradient(145deg,#1677ff,#0b4fe0)!important;box-shadow:0 8px 18px #1e3a8a2e}
+#oe-lv3-stats button div{font-size:24px!important}
+#oe-lv3-stats [data-flt=online]{background:linear-gradient(145deg,#12c25a,#047a37)!important}
+#oe-lv3-stats [data-flt=offline]{background:linear-gradient(145deg,#ffab1f,#ea6a00)!important}
+#oe-lv3-stats [data-flt=locked]{background:linear-gradient(145deg,#9d5cff,#6224d6)!important}
+#oe-lv3-stats [data-flt=not_started]{background:linear-gradient(145deg,#19c8e0,#0784a8)!important}
+#oe-lv3-stats button[aria-pressed=true]{border-color:#061a4a!important;outline:2px solid #fff;outline-offset:-5px}
+#oe-lv3-list .lx-card{background:#fff;border:1.5px solid #bcd0fb;border-radius:18px;padding:14px;margin-bottom:12px;text-align:left;box-shadow:0 8px 22px #1e3a8a17;--c:#12a150}
+#oe-lv3-list .lx-off{--c:#e27a00}#oe-lv3-list .lx-lock{--c:#dc2626;border-color:#f87171}
+.lx-top{display:flex;gap:12px}.lx-who{min-width:0;flex:1;overflow-wrap:anywhere}.lx-who b{font-size:17px;color:#0b1d4d}
+.lx-who em{font-style:normal;font-weight:800;color:#1d4ed8;background:#e3ecff;border-radius:8px;padding:2px 8px}
+.lx-who small{display:block;margin:3px 0 6px;color:#64748b}
+.lx-av{position:relative;flex:none;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-size:23px;font-weight:800;color:#fff;background:linear-gradient(145deg,#3b82f6,#4338ca)}
+.lx-av i{position:absolute;right:0;top:0;width:13px;height:13px;border-radius:50%;background:var(--c);border:2px solid #fff}
+.lx-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;margin:12px 0}
+.lx-metrics>div+div{border-left:1px solid #dbe4f8}.lx-metrics span{display:block;font-size:11px;font-weight:700;color:#475569;margin-bottom:5px}
+.lx-metrics strong{font-size:15px;color:#047857}.lx-metrics .lx-red{font-size:26px;color:#dc2626}.lx-metrics small{display:block;color:#64748b}
+.lx-ring{width:54px;height:54px;margin:auto;border-radius:50%;display:grid;place-items:center;background:radial-gradient(#fff 58%,#0000 60%),conic-gradient(#1459e8 calc(var(--p)*1%),#dbe4f8 0)}
+.lx-ring u{text-decoration:none;font-size:12px;font-weight:800;color:#1459e8}
+.lx-bar{height:10px;background:#dbe4f8;border-radius:99px;overflow:hidden}.lx-bar i{display:block;height:100%;background:var(--c)}
+.lx-tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.lx-tags span{background:#f1f5f9;color:#1e293b;border-radius:8px;padding:3px 8px;font-weight:700}
+.lx-tags .hot{background:#fee2e2;color:#991b1b}
+.lx-actions{display:flex;flex-wrap:wrap;gap:8px}
+.lx-btn{flex:1 1 125px;min-height:42px;border-radius:12px;border:1px solid;font-weight:800;cursor:pointer}
+.lx-btn.b{background:#e5efff;color:#1147c9;border-color:#b9d0ff}.lx-btn.p{background:#f0e9ff;color:#5b21b6;border-color:#d8c8ff}
+.lx-btn.r{background:#ffe8ee;color:#be123c;border-color:#fdc2d0}.lx-btn.g{background:#dcfce7;color:#166534;border-color:#a7eec0}
+</style>
 </body>
 </html>
