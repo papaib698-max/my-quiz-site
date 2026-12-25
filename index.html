@@ -2937,9 +2937,19 @@ function toast(msg, type = 'info') {
         setTimeout(() => { el.remove(); }, 3400);
       }
 
+      // AI-এর কাজ চললে বা ফল থাকলে জানালাটা লুকিয়ে রাখা
+      function oeKeepAI() {
+        const root = document.getElementById('modal-root'), out = root?.querySelector('#g-out');
+        if (!out || !(window.oeBusy || out.textContent.trim())) return;
+        const hold = document.createElement('div');
+        hold.id = 'oe-ai-stash'; hold.hidden = true; hold.append(...root.childNodes);
+        document.body.append(hold);
+      }
+
       function openModal(title, bodyHtml, footerHtml = '', maxW = 'max-w-xl') {
         const root = document.getElementById('modal-root');
         if (!root) return;
+        oeKeepAI();
         root.innerHTML = `
           <div class="bg-white rounded-2xl shadow-2xl w-full ${maxW} max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
             <div class="sticky top-0 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2 shrink-0">
@@ -2959,6 +2969,7 @@ function toast(msg, type = 'info') {
       function closeModal() {
         const root = document.getElementById('modal-root');
         if (root) {
+          oeKeepAI();
           root.classList.add('hidden');
           root.classList.remove('flex');
           root.innerHTML = '';
@@ -3726,12 +3737,7 @@ function toast(msg, type = 'info') {
             if (!run.isLocked) toast('🔓 অ্যাডমিন আপনার পরীক্ষা আনব্লক করেছেন! চালিয়ে যান।', 'success');
             render();
           }
-          if (Array.isArray(res.broadcasts)) {
-            const newOnes = res.broadcasts.filter((b) => !state.dismissedBroadcastIds.has(b.id));
-            if (newOnes.length && newOnes[0].id !== state.activeBroadcasts[0]?.id) playAlertTone(760, 200);
-            state.activeBroadcasts = newOnes;
-            renderBroadcastBarOnly();
-          }
+          
         } catch {}
       }
       function stopExamProServices() {
@@ -3741,12 +3747,63 @@ function toast(msg, type = 'info') {
         exitFullscreenSafe();
         const wm = document.getElementById('oe-wm-layer'); if (wm) wm.remove();
         const dr = document.getElementById('oe-tool-drawer-el'); if (dr) dr.remove();
-        const bb = document.getElementById('oe-broadcast-bar-el'); if (bb) bb.remove();
+        
       }
+      /* স্টুডেন্ট নোটিশ: পরীক্ষার স্ক্রিন + ড্যাশবোর্ড */
+      let oeNotices = [], oeBusy = false, oeLastTop = '';
+      const oeSeenKey = 'oe_notice_seen';
+      const oeSeen = () => { try { return Number(localStorage.getItem(oeSeenKey)) || 0; } catch { return 0; } };
+      function oeDrawBell() {
+        let btn = document.getElementById('oe-bell');
+        if (state.view !== 'student_dash' || !state.studentSession?.token) {
+          btn?.remove(); document.getElementById('oe-bell-panel')?.remove(); return;
+        }
+        if (!btn) {
+          btn = document.createElement('button'); btn.id = 'oe-bell'; btn.type = 'button';
+          btn.style.cssText = 'position:fixed;right:16px;bottom:20px;z-index:9000;background:#d97706;color:#fff;border:0;border-radius:30px;padding:13px 17px;font-weight:800;box-shadow:0 8px 24px rgba(0,0,0,.3)';
+          btn.onclick = oeTogglePanel; document.body.appendChild(btn);
+        }
+        const n = oeNotices.filter((x) => Date.parse(x.created_at) > oeSeen()).length;
+        btn.textContent = n ? `🔔 নোটিশ (${n})` : '🔔 নোটিশ';
+      }
+      function oeTogglePanel() {
+        const old = document.getElementById('oe-bell-panel');
+        if (old) { old.remove(); return; }
+        const p = document.createElement('div'); p.id = 'oe-bell-panel';
+        p.style.cssText = 'position:fixed;right:12px;left:12px;bottom:80px;max-width:420px;margin-left:auto;max-height:60vh;overflow:auto;z-index:9001;background:#fff;color:#0f172a;border-radius:16px;padding:12px;box-shadow:0 16px 50px rgba(0,0,0,.35)';
+        p.innerHTML = '<b>📢 নোটিশ</b>' + (oeNotices.length ? oeNotices.map((x) => `<div style="border-top:1px solid #e2e8f0;padding:8px 0;margin-top:6px;white-space:pre-wrap">${esc(x.message)}<div style="font-size:11px;color:#64748b">${new Date(x.created_at).toLocaleString('bn-IN')}</div></div>`).join('') : '<div style="padding:10px 0">কোনো নোটিশ নেই</div>');
+        document.body.appendChild(p);
+        try { localStorage.setItem(oeSeenKey, String(Date.parse(oeNotices[0]?.created_at) || 0)); } catch {}
+        oeDrawBell();
+      }
+      async function oePollNotices() {
+        const token = state.studentSession?.token;
+        if (!token) { oeNotices = []; state.activeBroadcasts = []; document.getElementById('oe-broadcast-bar-el')?.remove(); oeDrawBell(); return; }
+        if (oeBusy) return;
+        oeBusy = true;
+        try {
+          const res = await callStudentRpc('student_get_notices', { p_token: token });
+          if (res?.ok) {
+            oeNotices = res.notices || [];
+            state.activeBroadcasts = oeNotices.filter((x) => Date.parse(x.expires_at) > Date.now() && !state.dismissedBroadcastIds.has(x.id));
+          }
+        } catch (e) { console.warn('notice', e); }
+        oeBusy = false;
+        const top = state.activeBroadcasts[0]?.id || '';
+        if (top && top !== oeLastTop) playAlertTone(760, 200);
+        const shown = document.getElementById('oe-broadcast-bar-el');
+        const want = top && ['exam_runner', 'student_dash'].includes(state.view);
+        if (top !== oeLastTop || Boolean(shown) !== Boolean(want)) renderBroadcastBarOnly();
+        oeLastTop = top;
+        oeDrawBell();
+      }
+      setInterval(oePollNotices, 8000);
+      setTimeout(oePollNotices, 1500);
+
       function renderBroadcastBarOnly() {
         const old = document.getElementById('oe-broadcast-bar-el');
         if (old) old.remove();
-        if (!state.activeBroadcasts.length || state.view !== 'exam_runner') return;
+        if (!state.activeBroadcasts.length || !['exam_runner','student_dash'].includes(state.view)) return;
         const b = state.activeBroadcasts[0];
         const cls = b.severity === 'danger' ? 'bg-rose-600 text-white' : (b.severity === 'info' ? 'bg-blue-700 text-white' : 'bg-amber-500 text-slate-950');
         const el = document.createElement('div');
@@ -3826,6 +3883,46 @@ function toast(msg, type = 'info') {
           });
         } catch {}
       })();
+      function oeAdminTest() {
+        openModal('🧪 ডেমো পরীক্ষা', `<p class="text-xs mb-2">কোনো নিয়ম বা নজরদারি নেই। জমা দিলে রেজাল্ট Live & Results-এ সেভ হবে।</p><select id="t-ex" class="w-full border rounded-xl p-2">${state.exams.map(e => `<option value="${esc(e.id)}">${esc(e.title)}</option>`).join('')}</select>`, `<button type="button" onclick="oeStartTest()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">ডেমো শুরু</button>`);
+      }
+      async function oeStartTest(examId) {
+        const id = examId || document.getElementById('t-ex')?.value, ex = state.exams.find(e => String(e.id) === id);
+        if (!ex) return toast('আগে প্রশ্ন সেট তৈরি করুন', 'warning');
+        const { data, error } = await getAdminClient().from('questions').select('*').eq('exam_id', ex.id).is('deleted_at', null).order('sort_order');
+        if (error || !data?.length) return toast(error?.message || 'এই সেটে প্রশ্ন নেই', 'warning');
+        closeModal(); launchDemoMockExam();
+        Object.assign(state.examRun, { isAdminTest: true, questions: data, expiresAtMs: serverNowMs() + 864e5, exam: { ...ex, title: '🧪 ' + ex.title, require_fullscreen: false, block_copy_paste: false, watermark_enabled: false, max_violations: 0 } });
+        render();
+      }
+      async function oeSaveTest(run) {
+        const rows = run.questions.map(q => {
+          const type = String(q.question_type || 'mcq').toLowerCase(), v = run.answers[q.id], row = { question_id: q.id };
+          if (['mcq', 'true_false'].includes(type)) row.selected_option = v || null;
+          else if (v != null && v !== '') row.answer_text = typeof v === 'object' ? JSON.stringify(v) : String(v);
+          if (run.multiAnswers?.[q.id]?.length) row.selected_multi = run.multiAnswers[q.id];
+          if (run.attachments?.[q.id]) row.answer_image_url = run.attachments[q.id];
+          return row;
+        });
+        const { error } = await getAdminClient().rpc('oe_admin_save_test', { p_exam_id: run.exam.id, p_answers: rows, p_elapsed: Math.round((serverNowMs() - run.startedAtMs) / 1000) });
+        if (error) { toast('ডেমো রেজাল্ট সেভ হয়নি: ' + error.message, 'error'); return false; }
+        await loadResults(state.resExamFilter).catch(() => {});
+        toast('ডেমো রেজাল্ট Live & Results-এ সেভ হয়েছে।', 'success');
+        return true;
+      }
+      async function oeTestResults() {
+        const { data, error } = await getAdminClient().from('oe_test_results').select('*').order('id', { ascending: false }).limit(20);
+        if (error) return toast(error.message, 'error');
+        const show = (d, q) => { const a = [d.answers?.[q.id], d.multiAnswers?.[q.id]].filter(Boolean).join(' ') || '—'; const img = JSON.stringify(d.attachments?.[q.id] ?? '').match(/data:image\/[\w+]+;base64,[^"]+/); const ai = (img || q.type === 'broad') && (img || d.answers?.[q.id]) ? `<button type="button" data-oex="mark" data-nouse="1" data-text="${esc(q.text)}" data-answer="${esc(d.answers?.[q.id] || '')}" data-img="${img ? img[0] : ''}" data-max="${Number(q.marks) || 5}" class="${oexB}">AI নম্বর পরামর্শ (${Number(q.marks) || 5}-এর মধ্যে)</button><div></div>` : ''; return `<p class="mt-1"><b>${esc(q.text)}</b><br>${esc(a)}</p>${img ? `<img src="${img[0]}" class="max-h-48">` : ''}${ai}`; };
+        openModal('📋 টেস্ট রেজাল্ট', `<label class="block text-xs font-bold mb-2">কোন AI দিয়ে রিভিউ হবে<select id="m-ai" class="${oexC}">${Object.entries(oeAIs).map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>` + ((data || []).map(r => `<details class="border-b py-2 text-xs"><summary>${esc(r.exam_title)}: ${r.score}/${r.total} (MCQ, সত্য/মিথ্যা) • ${esc(new Date(r.created_at).toLocaleString())}</summary>${(r.data?.questions || []).map(q => show(r.data, q)).join('')}</details>`).join('') || 'এখনো কোনো টেস্ট রেজাল্ট নেই।'));
+        oexMarkReady('m-ai');
+      }
+      async function oeLoginAttempts() {
+        const { data, error } = await getAdminClient().rpc('oe_login_attempts');
+        if (error) return toast(error.message, 'error');
+        openModal('🚨 ব্যর্থ লগইন চেষ্টা', (data || []).map(r => `<div class="border-b py-2 text-xs"><b>${esc(r.who)}</b> (${esc(r.kind)})<br>${esc(new Date(r.at).toLocaleString())} • IP ${esc(r.ip)}<br>${esc(r.device || 'ডিভাইস জানা নেই')}</div>`).join('') || 'কোনো চেষ্টা নেই।');
+      }
+      Object.assign(window, { oeAdminTest, oeStartTest, oeLoginAttempts, oeTestResults });
       function launchDemoMockExam() {
         const now = serverNowMs();
         state.lockedSections = new Set();
@@ -3979,7 +4076,7 @@ function toast(msg, type = 'info') {
           }
           if (rem <= 0) {
             clearInterval(state.examTimerId);
-            if (run.isDemo) { toast('Demo সময় শেষ!', 'info'); state.examRun = null; state.view = 'student_dash'; render(); }
+            if (run.isDemo) { toast('Demo সময় শেষ!', 'info'); const back = state.examRun.isAdminTest ? 'admin' : 'student_dash'; state.examRun = null; state.view = back; render(); }
             else submitCurrentExam(true);
           }
         }, 1000);
@@ -4675,6 +4772,22 @@ async function callStudentRpc(fnName, params = {}) {
         return hits.length === 1 ? hits[0] : '';
       }
 
+      // আদর্শ উত্তরের বাক্স ও পরীক্ষার UI বোতাম/চেকবক্স কখনোই MCQ অপশন নয়
+      const OE_ANS_SEL = '.model-answer,.model-answer-box,.expected-answer,.written-answer,[data-expected-answer]';
+      const OE_OPT_SEL = 'input[type="radio"],[data-option],[data-choice],[role="radio"],.option,.opt,.option-item,.opt-item,.choice,.choice-item,.mcq-option,.answer-option,.option-btn';
+      function oeCleanCard(el) {
+        const c = el.cloneNode(true);
+        const written = c.querySelector('textarea,[contenteditable="true"]') && !c.querySelector(OE_OPT_SEL);
+        c.querySelectorAll('label').forEach((l) => {
+          const f = l.getAttribute('for');
+          const t = f ? Array.from(c.querySelectorAll('[id]')).find((x) => x.id === f) : null;
+          if ((t && t.matches('select,textarea,input[type="text"],input[type="number"],input[type="date"]')) || l.querySelector('select,textarea')) l.remove();
+        });
+        c.querySelectorAll(OE_ANS_SEL + ',select,.self-score').forEach((x) => x.remove());
+        if (written) c.querySelectorAll('input,label,button').forEach((x) => x.remove());
+        return c;
+      }
+
       function detectQuestionType(questionElement) {
         if (!questionElement) return 'unknown';
         const explicit = typeFromLabel(
@@ -4716,7 +4829,7 @@ async function callStudentRpc(fnName, params = {}) {
 
       function normalizeRawMcq(raw, idx, forceZeroBased = null) {
         if (!raw || typeof raw !== 'object') return null;
-        let qText = stripTags(raw.question_text ?? raw.questionText ?? raw.question ?? raw.q ?? raw.text ?? raw.prompt ?? raw.title ?? raw.ques ?? raw['প্রশ্ন'] ?? '');
+        let qText = stripTags(raw.question_text ?? raw.questionText ?? raw.question ?? raw.q ?? raw.text ?? raw.prompt ?? raw.title ?? raw.ques ?? raw['প্রশ্ন'] ?? [raw.q_bn ?? raw.question_bn, raw.q_en ?? raw.question_en].filter(Boolean).join(' / '));
         if (!qText) return null;
 
         let arr = raw.options ?? raw.choices ?? raw.answers ?? raw.opts ?? raw.o ?? raw['অপশন'] ?? raw['বিকল্প'];
@@ -4935,7 +5048,7 @@ async function callStudentRpc(fnName, params = {}) {
         const found = [];
         const doc = new DOMParser().parseFromString(html, 'text/html');
         const isQ = (o) =>
-          o.question_text || o.questionText || o.question || o.q || o.prompt || o.ques || o['প্রশ্ন'] ||
+          o.question_text || o.questionText || o.question || o.q || o.prompt || o.ques || o['প্রশ্ন'] || o.q_bn || o.q_en || o.question_bn || o.question_en ||
           ((o.text || o.title) && (
             o.options || o.choices || o.opts || o.option_a || o.optionA || o.optA || o.opt_a ||
             o.option_1 || o.option1 || o.choice_a || o.answer !== undefined || o.ans !== undefined ||
@@ -4987,7 +5100,8 @@ async function callStudentRpc(fnName, params = {}) {
         leaves.forEach((el, idx) => {
           const head = heads.filter((h) => h.compareDocumentPosition(el) & 4).pop();
           const qEl = el.querySelector('.question-text,.q-text,legend,h3,h4,p,[data-question-text]');
-          const qText = (qEl ? qEl.textContent : el.getAttribute('data-question') || el.childNodes[0]?.textContent.trim() || el.firstElementChild?.textContent || '').replace(/^\s*(?:Q\.?\s*\d+|[০-৯]+|\d+|প্রশ্ন\s*[০-৯\d]+)[.):\s-]*/i, '').trim();
+          const bi = ['.q-bn', '.q-en'].map((s) => el.querySelector(s)?.textContent.trim()).filter(Boolean);
+          const qText = (bi.length === 2 ? bi.join(' / ') : qEl ? qEl.textContent : el.getAttribute('data-question') || el.childNodes[0]?.textContent.trim() || el.firstElementChild?.textContent || '').replace(/^\s*(?:Q\.?\s*\d+|[০-৯]+|\d+|প্রশ্ন\s*[০-৯\d]+)[.):\s-]*/i, '').trim();
           if (!qText) return;
           const optsIn = (box) => {
             const inner = (list) => list.filter((o) => o.textContent.trim() && !list.some((x) => x !== o && o.contains(x)));
@@ -4997,8 +5111,10 @@ async function callStudentRpc(fnName, params = {}) {
             if (a.length < 2) a = Array.from(box.querySelectorAll('button')).filter((o) => !/^(?:submit|check\s*answer|show\s*answer|next|prev|previous|জমা\s*দিন|সাবমিট|পরবর্তী|উত্তর\s*দেখুন|উত্তর\s*যাচাই)$/i.test(o.textContent.trim()));
             return a;
           };
-          let optEls = optsIn(el);
-          if (optEls.length < 2 && detectQuestionType(el) !== 'broad') {
+          const card = oeCleanCard(el);
+          const isWritten = !!el.querySelector('textarea,[contenteditable="true"],' + OE_ANS_SEL);
+          let optEls = optsIn(card);
+          if (optEls.length < 2 && !isWritten && detectQuestionType(card) !== 'broad') {
             for (let p = el.parentElement; p && p !== doc.body && !leaves.some(l => l !== el && p.contains(l)); p = p.parentElement) {
               if (optsIn(p).length >= 2) { optEls = optsIn(p); break; }
             }
@@ -5019,9 +5135,9 @@ async function callStudentRpc(fnName, params = {}) {
             if (m) ans = m[1].trim().split(/\s/)[0];
           }
           const type = el.getAttribute('data-question-type') || el.getAttribute('data-type') || '';
-          const expectedEl = el.querySelector('.model-answer,.expected-answer,[data-expected-answer],.written-answer');
-          const expected = expectedEl?.textContent || expectedEl?.getAttribute('data-expected-answer') || '';
-          const detected = detectQuestionType(el);
+          const expectedEl = el.querySelector(OE_ANS_SEL);
+          const expected = expectedEl?.querySelector('.model-body')?.textContent || expectedEl?.textContent || expectedEl?.getAttribute('data-expected-answer') || '';
+          const detected = isWritten && opts.length < 2 ? 'broad' : detectQuestionType(card);
           const semanticType = detected === 'unknown' ? '' : detected;
           const sectionHint = typeFromLabel(head && head.textContent);
           const item = normalizeRawMcq({ marks: el.getAttribute('data-marks') || undefined, question_text:qText, options:opts, correct_option:ans, question_type:type, expected_answer:expected, _hint: typeFromLabel(type) || semanticType || Array.from(el.classList).map(typeFromLabel).find(Boolean) || sectionHint }, idx);
@@ -5032,7 +5148,13 @@ async function callStudentRpc(fnName, params = {}) {
 
       // Stage 3: Text / Regex Fallback
       function parseHtmlStage3(html) {
-        const flat = html.replace(/<(script|style|template|head)\b[\s\S]*?<\/\1>/gi, '')
+        const src = new DOMParser().parseFromString(html, 'text/html');
+        src.querySelectorAll('select,button,nav,a[href^="#"],.self-score').forEach((x) => x.remove());
+        src.querySelectorAll(OE_ANS_SEL).forEach((x) => {
+          const t = (x.querySelector('.model-body') || x).textContent.replace(/\s+/g, ' ').trim();
+          x.textContent = /^(?:নমুনা উত্তর|আদর্শ উত্তর|Model Answer|Expected Answer|Sample Answer)\s*[:\-]/i.test(t) ? t : 'Model Answer: ' + t;
+        });
+        const flat = src.body.innerHTML.replace(/<(script|style|template|head)\b[\s\S]*?<\/\1>/gi, '')
           .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr|td|th|label|section|h[1-6])>/gi, '\n');
         const splitInlineLine = (l) => {
           const hasAbc = /(?:^|\s)\(?A\)?[).:-]\s*\S[\s\S]*\s\(?B\)?[).:-]\s*\S[\s\S]*\s\(?C\)?[).:-]\s*\S/i.test(l);
@@ -5073,6 +5195,7 @@ async function callStudentRpc(fnName, params = {}) {
       // Stage 4: radio groups and unclassed lists / divs
       function parseHtmlStage4(html) {
         const doc = new DOMParser().parseFromString(html, 'text/html');
+        doc.querySelectorAll(OE_ANS_SEL).forEach((x) => x.remove());
         const txt = (e) => (e?.textContent || '').replace(/\s+/g, ' ').trim();
         const looksQ = (t) => /[?？:]|কোনটি|কোন |কী |কে |কত|which|what|who/i.test(t);
         const before = (el) => {
@@ -6405,7 +6528,7 @@ NOTIFY pgrst, 'reload schema';`;
                   <button type="button" data-action="voice-fill" data-qid="${esc(q.id)}" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold">🎤 Voice টাইপিং</button>
                   <label class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold cursor-pointer">
                     📷 খাতার ছবি
-                    <input type="file" accept="image/*" capture="environment" data-handwritten-upload="${esc(q.id)}" class="hidden" />
+                    <input type="file" accept="image/*" ${state.examRun?.isDemo?'':'capture="environment"'} data-handwritten-upload="${esc(q.id)}" class="hidden" />
                   </label>
                 </div>
               </div>
@@ -6876,7 +6999,8 @@ NOTIFY pgrst, 'reload schema';`;
                   </div>
                   <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
                     <button type="button" data-action="exam-manage-qs" data-id="${esc(e.id)}" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold">Manage Qs</button>
-                    <button type="button" data-action="exam-assign-stus" data-id="${esc(e.id)}" class="px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-700 text-xs font-bold">Assign Students</button>
+                    <button type="button" onclick="oeStartTest(this.dataset.id)" data-id="${esc(e.id)}" class="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">🧪 ডেমো পরীক্ষা</button>
+<button type="button" data-action="exam-assign-stus" data-id="${esc(e.id)}" class="px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-700 text-xs font-bold">Assign Students</button>
                     <button type="button" data-action="exam-qr" data-id="${esc(e.id)}" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">QR Entry</button>
                     <button type="button" data-action="exam-edit" data-id="${esc(e.id)}" class="px-2.5 py-1.5 rounded-lg border bg-white text-xs font-bold">${esc(t('edit'))}</button>
                     <button type="button" data-action="exam-dup" data-id="${esc(e.id)}" class="px-2.5 py-1.5 rounded-lg border bg-white text-xs font-bold">Duplicate</button>
@@ -7123,7 +7247,8 @@ NOTIFY pgrst, 'reload schema';`;
                 ${state.exams.map((e) => `<option value="${esc(e.id)}" ${state.resExamFilter === e.id ? 'selected' : ''}>${esc(e.title)}</option>`).join('')}
               </select>
               <input id="res-search-inp" value="${esc(state.resSearch)}" placeholder="রেজাল্ট খুঁজুন..." class="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
-              <button type="button" data-action="export-results-csv" class="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">↓ Export CSV</button>
+              <button type="button" onclick="oeAdminTest()" class="px-3 py-2 rounded-xl bg-amber-100 text-amber-900 text-xs font-bold">🧪 ডেমো পরীক্ষা</button>
+<button type="button" data-action="export-results-csv" class="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">↓ Export CSV</button>
               ${state.resExamFilter ? `
                 <button type="button" data-action="res-pub-all" data-val="1" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Publish All</button>
                 <button type="button" data-action="res-pub-all" data-val="0" class="px-3 py-2 rounded-xl border bg-white text-xs font-bold">Hide All</button>
@@ -8326,7 +8451,8 @@ document.getElementById('as-save').onclick = async () => {
       async function submitCurrentExam(auto = false) {
         if (!state.examRun) return;
         const run = state.examRun;
-        if (run.isDemo) { stopExamProServices(); clearInterval(state.examTimerId); toast('Demo Mock শেষ হয়েছে!', 'success'); state.examRun = null; state.view = 'student_dash'; render(); return; }
+        if (run.isAdminTest && !(await oeSaveTest(run))) return;
+        if (run.isDemo) { stopExamProServices(); clearInterval(state.examTimerId); toast('Demo Mock শেষ হয়েছে!', 'success'); state.examRun = null; state.view = (run.isAdminTest ? 'admin' : 'student_dash'); render(); return; }
         clearInterval(state.examTimerId);
         try {
           // Wait for every in-flight MCQ/True-False save/retry before final sync.
@@ -8653,6 +8779,7 @@ document.getElementById('as-save').onclick = async () => {
             const { data, error } = await c.auth.signInWithPassword({ email, password });
             if (error) { try { await c.rpc('oe_report_admin_fail', { p_email: email }); } catch {} throw error; }
             state.adminUser = data.user;
+              c.rpc('oe_report_admin_login').then(()=>{},()=>{});
             state.view = 'admin';
             await loadAdminAll();
           } catch (err) { toast(err.message, 'error'); }
@@ -9473,6 +9600,7 @@ if (act === 'student-signup') openStudentSignupModal();
       async function uploadAnswerSheetImage(file, qid) {
         if (!file || !state.examRun || !qid) throw new Error('ছবি বা প্রশ্নের তথ্য পাওয়া যায়নি।');
         const dataUrl = await compressImageFile(file, 1500, 0.78);
+        if (state.examRun.isDemo) return dataUrl;
         const blob = await (await fetch(dataUrl)).blob();
         const ext = (blob.type || 'image/jpeg').includes('png') ? 'png' : 'jpg';
         const attemptId = state.examRun.attemptId;
@@ -9617,7 +9745,7 @@ window.oeGo=go;
 window.oeTrackPanel=()=>{const c=getAdminClient();openModal('🔴 Live Tracking','<div id="oe-t4" class="p-2 text-xs">লোড হচ্ছে...</div>','<button data-close-modal="1" class="px-4 py-2 rounded-xl border text-xs">বন্ধ</button>','max-w-2xl');const open=new Set();const draw=async()=>{const box=document.getElementById('oe-t4');if(!box)return;try{const{data,error}=await c.from('exam_attempts').select('*,students(full_name,student_id),exams(title)').or('track_at.not.is.null,status.eq.in_progress').order('started_at',{ascending:false}).limit(60);if(error)throw error;box.innerHTML=data.filter(a=>!a.deleted_at&&!a.is_practice).map(a=>{const done=/Submitted/.test(a.track_status)||a.status!=='in_progress',s=/Auto/.test(a.track_status)?'⚠️ '+a.track_status:done?'🔵 Submitted':!a.track_at?'🟡 পরীক্ষা চলছে (ট্র্যাকিং সিগন্যাল আসেনি)':a.track_status==='Background'?'🔴 Background/Tab Exit':a.track_status==='Idle'||Date.now()-Date.parse(a.track_at)>45000?'🟡 Idle (No Activity)':'🟢 Active';const d=a.device_info||{},det=(k,t,body)=>`<details data-k="${a.id+k}" ${open.has(a.id+k)?'open':''}><summary class="font-bold cursor-pointer">${t}</summary>${body}</details>`;return `<div class="border rounded-xl p-2 mb-2 ${a.exit_count>=2?'bg-rose-50 border-rose-400':''}"><b>${esc(a.students?.full_name)} (${esc(a.students?.student_id)})</b> ${esc(s)}<div>সেট: ${esc(a.exam_set||a.exams?.title)} • Q.${a.current_question||1} • Answered ${a.answered_count||0} • Exit ${a.exit_count||0}/3 • Copy ${a.copy_paste_attempts||0} • ${esc(a.risk_level)} Risk • ${esc(d.type)} • Net drop ${d.drops||0}</div>${det('a','লাইভ উত্তর',Object.entries(a.answers_live||{}).map(([q,v])=>`<div class="whitespace-pre-wrap">Q.${esc(q)}: ${esc(v)}</div>`).join(''))}${det('l','টাইমলাইন',(a.activity_log||[]).map(x=>`<div>${esc(x[0])} — ${esc(x[1])}</div>`).join(''))}${det('t','প্রশ্নভিত্তিক সময়',Object.entries(a.question_times||{}).map(([q,v])=>`Q.${esc(q)}: ${Number(v)}s`).join(' • '))}</div>`;}).join('')||'এখনো কোনো ডেটা নেই';box.querySelectorAll('details').forEach(x=>x.ontoggle=()=>x.open?open.add(x.dataset.k):open.delete(x.dataset.k));}catch(e){box.textContent='লোড হয়নি (SQL মাইগ্রেশন চালান): '+e.message;}setTimeout(draw,8000);};draw();};
 /* auto-flow pagination */
 oeChunkQuestionsForA4=answers=>{const s=document.createElement('div');s.className='oe-a4-stage';document.body.appendChild(s);const pages=[];let cur=[],h=190;answers.forEach((item,i)=>{s.innerHTML=`<div style="padding:0 30px;display:flow-root">${oeBuildA4CardHtml(item,i+1)}</div>`;const n=s.firstChild.offsetHeight;if(cur.length&&h+n>1030){pages.push(cur);cur=[];h=60;}cur.push({item,qNo:i+1});h+=n;});if(cur.length)pages.push(cur);s.remove();return pages;};
-document.head.insertAdjacentHTML('beforeend','<style>.oe-a4-page>div>div{break-inside:avoid;page-break-inside:avoid}#view-exam-runner{user-select:none;-webkit-user-select:none}#view-exam-runner input,#view-exam-runner textarea{user-select:text;-webkit-user-select:text}@media print{.oe-exitbar{display:none!important}}</style>');
+document.head.insertAdjacentHTML('beforeend','<style>.oe-a4-page>div>div{break-inside:avoid;page-break-inside:avoid}@media print{.oe-exitbar{display:none!important}}</style>');
 
 
 /* ===== V5: dashboard details, analysis, reports, student tools ===== */
@@ -9815,10 +9943,12 @@ function oeReviewHtml(it){
 const oeBoards={'School Board':['West Bengal Board','Andhra Pradesh Board','Arunachal Pradesh Board','Assam Board','Bihar Board','Chhattisgarh Board','Goa Board','Gujarat Board','Haryana Board','Himachal Pradesh Board','Jharkhand Board','Karnataka Board','Kerala Board','Madhya Pradesh Board','Maharashtra Board','Manipur Board','Meghalaya Board','Mizoram Board','Nagaland Board','Odisha Board','Punjab Board','Rajasthan Board','Sikkim Board','Tamil Nadu Board','Telangana Board','Tripura Board','Uttar Pradesh Board','Uttarakhand Board','Delhi Board','Jammu & Kashmir Board','CBSE Board','ICSE Board','NIOS Board','অন্যান্য রাজ্য বোর্ড'],'Competitive Exam':['SSC','WBCS','UPSC','Railway','Banking','Police Recruitment','অন্যান্য সরকারি চাকরি']};
 const oeBoardOpts=sel=>'<option value="">— Board / Exam Category —</option>'+Object.entries(oeBoards).map(([g,a])=>`<optgroup label="${g}">${a.map(x=>`<option ${x===sel?'selected':''}>${x}</option>`).join('')}</optgroup>`).join('');
 async function oexAI(body){
+  const pick=body.payload?.provider||oex$(body.action==='mark_answer'?'m-ai':'g-ai')?.value;
+  if(pick==='random'&&['mark_answer','generate_questions'].includes(body.action)) return oeRandom(body);
   let fn='oe-ai-tools';
-  if(body.action==='mark_answer'){ fn='oe-mark-ai'; body={...body,payload:{...body.payload,provider:oex$('m-ai')?.value||'openai'}}; }
+  if(body.action==='mark_answer'){ fn='oe-mark-ai'; body={...body,payload:{...body.payload,provider:body.payload.provider||oex$('m-ai')?.value||'openai'}}; }
   if(body.action==='generate_questions'){
-    const provider=oex$('g-ai')?.value||'claude';
+    const provider=body.payload?.provider||oex$('g-ai')?.value||'claude';
     // ChatGPT দিয়ে বেছে-বেছে তৈরি আগের ফাংশনেই থাকে (চাকরির পরীক্ষায় ওয়েব সার্চ সহ)
     if(provider!=='openai'||body.payload?.mode==='free'){ fn='oe-multi-ai'; body={...body,payload:{...body.payload,provider}}; }
   }
@@ -9830,9 +9960,87 @@ function oexExamOpts(board){
   const l=state.exams.filter(e=>!board||!e.board_category||e.board_category===board);
   return l.map(e=>`<option value="${esc(e.id)}" ${e.id===state.selExamId?'selected':''}>${esc(e.title)}${e.board_category?' ['+esc(e.board_category)+']':''}</option>`).join('');
 }
-const oeAIs={claude:'Claude',openai:'ChatGPT',gemini:'Gemini',deepseek:'DeepSeek',grok:'Grok'};
+const oeAIs={claude:'Claude',openai:'ChatGPT',gemini:'Gemini',deepseek:'DeepSeek',grok:'Grok',random:'র‍্যান্ডম AI'};
+// ===== র‍্যান্ডম AI: একটা key, ব্রাউজার থেকেই সরাসরি (OpenAI-compatible সার্ভিস) =====
+const oeRndDef={key:'',url:'https://openrouter.ai/api/v1',model:'openrouter/free'};
+function oeRndCfg(){ try{ return {...oeRndDef,...JSON.parse(localStorage.getItem('oe_random_ai')||'{}')}; }catch{ return {...oeRndDef}; } }
+// key-এর শুরু দেখে কোম্পানি চেনা
+async function oeRndRoute(c){
+  const key=c.key.replace(/["'\s]/g,''); let {url,model}=c;
+  const known=[['sk-or-',oeRndDef.url,oeRndDef.model],['AIza','https://generativelanguage.googleapis.com/v1beta/openai','gemini-3.6-flash'],['AQ.','https://generativelanguage.googleapis.com/v1beta/openai','gemini-3.6-flash'],['gsk_','https://api.groq.com/openai/v1',''],['xai-','https://api.x.ai/v1',''],['sk-proj-','https://api.openai.com/v1','']].find(k=>key.startsWith(k[0]));
+  if(key.startsWith('sk-ant-')) throw new Error('এটা Claude-এর key। র‍্যান্ডম AI নয়, তালিকা থেকে Claude বাছুন।');
+  if(known){ if(url.replace(/\/+$/,'')!==known[1]){ url=known[1]; model=known[2]; } else model=model===oeRndDef.model?known[2]:model; }
+  else if(url===oeRndDef.url) throw new Error('এই key কোন কোম্পানির তা চেনা গেল না। তাদের Base URL আর Model বসান।');
+  url=url.replace(/\/+$/,'');
+  if(!model||(model===oeRndDef.model&&url!==oeRndDef.url)){
+    const r=await fetch(url+'/models',{headers:{Authorization:'Bearer '+key}});
+    if(!r.ok) throw new Error(new URL(url).host+' key-টা নেয়নি (ত্রুটি '+r.status+')।');
+    const ids=((await r.json()).data||[]).map(m=>m.id).filter(id=>!/embed|whisper|tts|audio|image|imagine|guard|moderation|realtime|transcribe|search|video|dall|sora/i.test(id));
+    model=ids.find(id=>/llama.*(versatile|instruct)|grok-\d|gpt-\d.*mini|deepseek.*(flash|chat)/i.test(id))||ids[0];
+    if(!model) throw new Error('কোনো মডেল পাওয়া গেল না, Model-এর নাম নিজে বসান।');
+  }
+  return {key,url,model};
+}
+async function oeRandom(body){
+  const saved=oeRndCfg(), p=body.payload||{};
+  if(!saved.key) throw new Error('র‍্যান্ডম AI-এর API key বসিয়ে সেভ করুন।');
+  const c=await oeRndRoute(saved);
+  let ask, img='';
+  if(body.action==='mark_answer'){
+    ask=`Mark this exam answer out of ${p.max}. Return only JSON: {"score":number,"reason":"short Bengali reason"}\nQuestion: ${p.question}\nStudent answer: ${p.answer||'(see image)'}`;
+    if(p.image){ if(!/^(https?:|data:image)/.test(p.image)) throw new Error('খাতার ছবিটি র‍্যান্ডম AI-কে পাঠানো যাচ্ছে না।'); img=p.image; }
+  }else{
+    const task=p.mode==='free'?p.prompt:`Create exactly ${p.count} ${p.question_type} exam questions. Details: ${JSON.stringify(p)}`;
+    ask=task+'\nWrite in Bengali unless asked otherwise. Return only JSON: {"set_title":"","questions":[{"question_type":"MCQ|true_false|broad","question_text":"","options":{"A":"","B":"","C":"","D":""},"correct_option":"A|B|C|D|TRUE|FALSE|empty for broad","explanation":"","marks":1,"verdict":""}]}';
+  }
+  const res=await fetch(c.url.replace(/\/+$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+c.key},
+    body:JSON.stringify({model:c.model,messages:[{role:'user',content:img?[{type:'text',text:ask},{type:'image_url',image_url:{url:img}}]:ask}]})});
+  const d=await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(res.status===429?'ফ্রি লিমিট শেষ, কিছুক্ষণ পরে চেষ্টা করুন।':res.status===401?new URL(c.url).host+' বলছে key ভুল বা বাতিল।':d.error?.message||'র‍্যান্ডম AI ত্রুটি '+res.status);
+  const t=String(d.choices?.[0]?.message?.content||'');
+  try{ return {result:JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))}; }
+  catch{ throw new Error('AI ঠিক ফরম্যাটে উত্তর দেয়নি, আবার চাপুন।'); }
+}
+function oeRndBox(sel){
+  const host=sel.closest('label')||sel; let box=host.nextElementSibling;
+  if(!box?.classList.contains('oe-rnd')){
+    if(sel.value!=='random') return;
+    const c=oeRndCfg();
+    box=document.createElement('div'); box.className='oe-rnd space-y-1 border rounded-xl p-2 text-xs';
+    box.innerHTML=[['key','API key','password'],['url','API ঠিকানা (Base URL)','url'],['model','Model','text']].map(([k,n,t])=>`<label class="block font-bold">${n}<input data-r="${k}" type="${t}" autocomplete="off" value="${esc(c[k])}" class="${oexC}"></label>`).join('')+`<button type="button" class="${oexB}">Key সেভ করো</button>`;
+    box.querySelector('button').onclick=()=>{
+      const v=Object.fromEntries([...box.querySelectorAll('[data-r]')].map(i=>[i.dataset.r,i.value.trim()||oeRndDef[i.dataset.r]]));
+      if(!v.url.startsWith('https://')) return toast('ঠিকানা https:// দিয়ে শুরু হতে হবে।','warning');
+      try{ localStorage.setItem('oe_random_ai',JSON.stringify(v)); toast('র‍্যান্ডম AI key সেভ হয়েছে।','success'); }catch{ toast('Key সেভ করা গেল না।','error'); }
+    };
+    box.querySelector('[data-r="key"]').onchange=()=>box.querySelector('button').click();
+    host.after(box);
+  }
+  box.style.display=sel.value==='random'?'':'none';
+}
+// অ্যাডমিন টেস্টে কপি-পেস্ট খোলা; ছবি পেস্ট করলেও যুক্ত হবে
+['copy','cut','paste','drop','contextmenu','selectstart','keydown'].forEach(n=>window.addEventListener(n,e=>{
+  if(!state.examRun?.isDemo) return;
+  e.stopPropagation();
+  if(n!=='paste') return;
+  const file=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));
+  if(!file) return;
+  const qid=e.target.dataset?.qid, all=[...document.querySelectorAll('input[data-handwritten-upload]')];
+  const input=all.find(i=>i.dataset.handwrittenUpload===qid)||(all.length===1?all[0]:null);
+  if(!input) return toast('যে প্রশ্নে ছবি দেবেন তার উত্তরের ঘরে ট্যাপ করে পেস্ট করুন।','warning');
+  e.preventDefault();
+  const dt=new DataTransfer(); dt.items.add(file); input.files=dt.files;
+  input.dispatchEvent(new Event('change',{bubbles:true}));
+},true));
+document.addEventListener('change',e=>{ if(['g-ai','m-ai','r-ai'].includes(e.target.id)) oeRndBox(e.target); });
 function oexGen(){
   const classes=Array.from({length:12},(_,i)=>'Class '+(i+1)).concat('College');
+  const hold=document.getElementById('oe-ai-stash');
+  if(hold){
+    openModal('✨ AI Assistant','');
+    const root=oex$('modal-root'); root.replaceChildren(...hold.childNodes); hold.remove();
+    return;
+  }
   oexQs=[];
   openModal('✨ AI Assistant',`<div class="space-y-2 text-sm">
    <label class="block text-xs font-bold">কোন AI দিয়ে তৈরি হবে<select id="g-ai" class="${oexC}">${Object.entries(oeAIs).map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select></label>
@@ -9848,7 +10056,7 @@ function oexGen(){
    <label class="block text-xs font-bold">অতিরিক্ত নির্দেশ (ঐচ্ছিক)<textarea id="g-pr" rows="3" class="${oexC}"></textarea></label>
    <div class="grid grid-cols-2 gap-2">${oexF('MCQ সংখ্যা','g-n',10,'number')}${oexF('সত্য/মিথ্যা সংখ্যা','g-tf',0,'number')}${oexF('বড় প্রশ্ন সংখ্যা','g-br',0,'number')}${oexF('প্রতি বড় প্রশ্নে নম্বর','g-bm',10,'number')}</div>
    </div><div id="g-out" class="space-y-2"></div></div>`,
-   `<button type="button" data-oex="run" class="${oexB}">প্রশ্ন তৈরি করো</button><button type="button" data-oex="save" class="${oexB}">যাচাই করা প্রশ্ন সেভ</button>`);
+   `<button type="button" data-oex="run" class="${oexB}">প্রশ্ন তৈরি করো</button><button type="button" data-oex="save" class="${oexB}">যাচাই করা প্রশ্ন সেভ</button><button type="button" data-oex="reset" class="${oexB}">নতুন করে শুরু</button>`);
   oex$('g-bd').onchange=e=>{
     const job=oeBoards['Competitive Exam'].includes(e.target.value);
     oex$('g-ex').innerHTML='<option value="__new">➕ নতুন প্রশ্ন সেট</option>'+oexExamOpts(e.target.value);
@@ -9863,10 +10071,36 @@ async function oexMarkReady(id='g-ai'){
   try{
     const {data,error}=await getAdminClient().functions.invoke('oe-multi-ai',{body:{action:'providers'}});
     if(error||!data?.ready) return;
-    [...sel.options].forEach(o=>{ o.textContent=oeAIs[o.value]+(data.ready.includes(o.value)?' ✅':' (key বসানো নেই)'); });
-    if(data.ready.length&&!data.ready.includes(sel.value)) sel.value=data.ready[0];
+    [...sel.options].forEach(o=>{ o.textContent=oeAIs[o.value]+((o.value==='random'?oeRndCfg().key:data.ready.includes(o.value))?' ✅':' (key বসানো নেই)'); });
+    if(sel.value!=='random'&&!data.ready.includes(sel.value)){ if(data.ready.length) sel.value=data.ready[0]; else if(oeRndCfg().key) sel.value='random'; }
+    oeRndBox(sel);
   }catch{}
 }
+// সব কানেক্টেড AI কাজ সমান ভাগে, একসাথে করে
+async function oeReady(sel){
+  if(oex$(sel)?.value==='random') return ['random'];
+  try{const {data}=await getAdminClient().functions.invoke('oe-multi-ai',{body:{action:'providers'}}); if(data?.ready?.length) return data.ready;}catch{}
+  return [oex$(sel)?.value||'claude'];
+}
+async function oePool(tasks,ais,fn){
+  const errs=[];
+  await Promise.all(ais.map(async(_,i)=>{ for(let j=i;j<tasks.length;j+=ais.length){
+    let last; for(let k=0;k<ais.length;k++){ try{ await fn(tasks[j],ais[(i+k)%ais.length]); last=null; break; }catch(e){ last=e; } }
+    if(last) errs.push(last.message);
+  }}));
+  return errs;
+}
+// একবারে একটা কাজ; শেষ হলে জানানো
+function oeJob(fn,done){
+  return async(...a)=>{
+    if(window.oeBusy) return toast('আগের কাজটা এখনও চলছে।','warning');
+    window.oeBusy=true;
+    try{ await fn(...a); if(document.getElementById('oe-ai-stash')) toast(done+' AI Assistant খুলে দেখুন।','success'); }
+    catch(e){ toast(e.message,'error'); }
+    finally{ window.oeBusy=false; }
+  };
+}
+window.addEventListener('beforeunload',e=>{ if(window.oeBusy){ e.preventDefault(); e.returnValue=''; } });
 async function oexRun(){
   const val=id=>oex$(id).value.trim();
   const board=val('g-bd'), job=oeBoards['Competitive Exam'].includes(board), cls=job?'':val('g-cl'), subject=val('g-sub'), chapter=val('g-ch'), book=job?'':subject, extra=val('g-pr');
@@ -9881,21 +10115,26 @@ async function oexRun(){
   const bm=Number(val('g-bm'))||10;
   const out=oex$('g-out'), total=want.reduce((a,[,n])=>a+n,0); oexQs=[];
   try{
+    const ais=await oeReady('g-ai'), tasks=[];
     for(const [type,n] of want){
-      const size=type==='broad'?8:15; let got=0;
-      for(let call=0; got<n && call<Math.ceil(n/size)+2; call++){
-        out.textContent=`তৈরি হচ্ছে… ${oexQs.length}/${total}${job?' (ইন্টারনেট থেকে খোঁজা হচ্ছে)':''}`;
-        const count=Math.min(size,n-got);
-        const r=await oexAI({action:'generate_questions',payload:{category:job?'job':'board',board,class_level:cls,subject,chapter,book,instruction:extra,count,question_type:type,marks:type==='broad'?bm:1,language:'Follow the instruction; default Bengali',avoid_repeating:oexQs.filter(q=>q.type===type).map(q=>q.question.slice(0,60))}});
-        (r.result?.questions||[]).slice(0,count).forEach(q=>{
+      if(!n) continue;
+      const size=Math.min(type==='broad'?8:15,Math.ceil(n/ais.length)), parts=Math.ceil(n/size);
+      for(let p=0;p<parts;p++) tasks.push({type,count:Math.min(size,n-p*size),p,parts});
+    }
+    out.textContent=`${ais.map(x=>oeAIs[x]).join(', ')} একসাথে তৈরি করছে…`;
+    const errs=await oePool(tasks,ais,async({type,count,p,parts},ai)=>{
+      const r=await oexAI({action:'generate_questions',payload:{provider:ai,category:job?'job':'board',board,class_level:cls,subject,chapter,book,instruction:extra+(parts>1?` (This is part ${p+1} of ${parts}; cover different topics from other parts.)`:''),count,question_type:type,marks:type==='broad'?bm:1,language:'Follow the instruction; default Bengali',avoid_repeating:oexQs.filter(q=>q.type===type).map(q=>q.question.slice(0,60))}});
+      let got=0;
+      (r.result?.questions||[]).slice(0,count).forEach(q=>{
           const o=q.options||{}, opts=['A','B','C','D'].map(k=>String(o[k]??'').trim());
           let a=String(q.correct_option??'').trim().toUpperCase();
           if(type==='true_false') a=['TRUE','সত্য','A'].includes(a)?'TRUE':['FALSE','মিথ্যা','B'].includes(a)?'FALSE':'';
           else if(!/^[ABCD]$/.test(a)) a='';
           if(q.question_text){ got++; oexQs.push({question:String(q.question_text),options:opts,answer:a,explanation:String(q.explanation||''),type,marks:type==='broad'?bm:1}); }
         });
-      }
-    }
+      out.textContent=`তৈরি হচ্ছে… ${oexQs.length}/${total}`;
+    });
+    if(errs.length){ if(!oexQs.length) throw new Error(errs[0]); toast(errs[0],'error'); }
   }catch(err){ if(!oexQs.length){ out.textContent=err.message; throw err; } toast(err.message,'error'); }
   oexShow(total);
 }
@@ -9932,18 +10171,19 @@ async function oeReviewAll(){
   const items=cards.map((c,i)=>{const q=oexQs[c.dataset.card];return {number:i+1,type:q.type,question:val(c,'question'),
     options:q.type==='MCQ'?{A:val(c,'0'),B:val(c,'1'),C:val(c,'2'),D:val(c,'3')}:{},answer:val(c,'answer'),explanation:val(c,'explanation')};});
   // ফাংশনের ২০,০০০ অক্ষরের সীমার মধ্যে রাখতে ছোট ছোট ভাগে পাঠানো
+  const ais=await oeReady('r-ai'), per=Math.min(10,Math.ceil(items.length/ais.length))||1;
   const batches=[]; let cur=[], len=0;
   for(const it of items){ const n=JSON.stringify(it).length;
-    if(cur.length&&(cur.length>=10||len+n>14000)){batches.push(cur);cur=[];len=0;}
+    if(cur.length&&(cur.length>=per||len+n>14000)){batches.push(cur);cur=[];len=0;}
     cur.push(it); len+=n; }
   if(cur.length) batches.push(cur);
   cards.forEach(c=>c.querySelector('.r-note')?.remove());
   btn.disabled=true; let done=0, bad=0, failed='';
-  for(const batch of batches){
+  const errs=await oePool(batches,ais,async(batch,ai)=>{
     status.textContent=`রিভিউ চলছে… ${done}/${items.length}`;
     const prompt='Do NOT write new questions. You are checking existing exam questions. Solve each one yourself first, then compare with the given answer. Check for a wrong answer, two correct options, factual or spelling errors and unclear wording. Return exactly the same number of questions in the same order. For each: "marks" = its "number"; "question_text" and "options" = unchanged; "correct_option" = the answer you find correct (empty for broad); "verdict" = "ok" or "problem"; "explanation" = a short Bengali review note saying what is wrong and how to fix it, or why it is fine.\n'+JSON.stringify(batch);
     try{
-      const {data,error}=await getAdminClient().functions.invoke('oe-multi-ai',{body:{action:'generate_questions',payload:{mode:'free',provider:ai,prompt}}});
+      const {data,error}=ai==='random'?{data:await oeRandom({action:'generate_questions',payload:{mode:'free',prompt}})}:await getAdminClient().functions.invoke('oe-multi-ai',{body:{action:'generate_questions',payload:{mode:'free',provider:ai,prompt}}});
       if(error){ let m=error.message; try{ m=(await error.context.json()).error||m; }catch{} throw new Error(m); }
       for(const r of data.result?.questions||[]){
         const it=batch.find(x=>x.number===Number(r.marks)); if(!it) continue;
@@ -9961,8 +10201,9 @@ async function oeReviewAll(){
         card.appendChild(box);
         if(problem) card.querySelector('[data-q]').checked=false;
       }
-    }catch(err){ failed=err.message; break; }
-  }
+    }catch(err){ throw err; }
+  });
+  failed=errs[0]||'';
   btn.disabled=false;
   const left=items.length-done;
   status.textContent=`${done}টি রিভিউ হয়েছে, ${bad}টিতে সমস্যা পাওয়া গেছে।`+(left?` ${left}টি রিভিউ হয়নি।`:'')+(failed?' '+failed:'');
@@ -9980,6 +10221,7 @@ function oexShow(total){
   oeReviewBar();
 }
 async function oexSave(){
+  if(window.oeBusy) return toast('কাজ চলছে, শেষ হলে সেভ করুন।','warning');
   const picked=[...document.querySelectorAll('[data-q]:checked')].map(x=>x.closest('[data-card]'));
   if(!picked.length) return toast('যাচাই করে অন্তত একটি প্রশ্নে টিক দিন।','warning');
   const c=getAdminClient(); let eid=oex$('g-ex').value;
@@ -10001,27 +10243,33 @@ async function oexSave(){
     rows.forEach(r=>r.exam_id=eid);
   }
   const {error}=await c.from('questions').insert(rows); if(error) throw error;
-  state.selExamId=eid; closeModal(); await loadAdminAll(); render(); toast(rows.length+'টি প্রশ্ন সেভ হয়েছে।','success');
+  state.selExamId=eid; oex$('g-out').innerHTML=''; closeModal(); await loadAdminAll(); render(); toast(rows.length+'টি প্রশ্ন সেভ হয়েছে।','success');
 }
 // সব বড় প্রশ্নে একটার পর একটা AI পরামর্শ; নম্বর নিজে থেকে বসে না
 async function oexMarkAll(all){
   const list=[...document.querySelectorAll('[data-oex="mark"]')];
   all.disabled=true; let done=0, empty=0, fail=0;
-  for(const [i,b] of list.entries()){
-    if(!b.isConnected) return; // রিভিউ বন্ধ করলে থেমে যাবে
-    const out=b.nextElementSibling;
-    if(!b.dataset.answer&&!b.dataset.img){ out.textContent='কোনো লেখা বা খাতার ছবি জমা পড়েনি।'; empty++; continue; }
-    all.textContent=`পড়া হচ্ছে… ${i+1}/${list.length}`; out.textContent='AI পড়ছে…';
-    try{ await oexMark(b); done++; }catch(e){ out.textContent=e.message; fail++; }
+  const ais=await oeReady('m-ai'), todo=[];
+  for(const b of list){
+    if(!b.dataset.answer&&!b.dataset.img){ b.nextElementSibling.textContent='কোনো লেখা বা খাতার ছবি জমা পড়েনি।'; empty++; }
+    else todo.push(b);
   }
+  const errs=await oePool(todo,ais,async(b,ai)=>{
+    if(!b.isConnected) return;
+    b.nextElementSibling.textContent=oeAIs[ai]+' পড়ছে…';
+    await oexMark(b,ai); all.textContent=`পড়া হচ্ছে… ${++done}/${todo.length}`;
+  });
+  fail=errs.length;
   all.disabled=false;
   all.textContent=`${done}টিতে পরামর্শ এসেছে`+(empty?`, ${empty}টি ফাঁকা`:'')+(fail?`, ${fail}টি হয়নি (আবার চাপুন)`:'');
 }
-async function oexMark(b){
-  const d=b.dataset, ai=oeAIs[oex$('m-ai')?.value||'openai'], r=(await oexAI({action:'mark_answer',payload:{question:d.text,answer:d.answer,image:d.img,max:Number(d.max)}})).result||{};
+async function oexMark(b,pick){
+  const d=b.dataset, use=pick||oex$('m-ai')?.value||'openai', ai=oeAIs[use], r=(await oexAI({action:'mark_answer',payload:{provider:use,question:d.text,answer:d.answer,image:d.img,max:Number(d.max)}})).result||{};
   const score=Math.min(Number(d.max),Math.max(0,Number(r.score)||0)), out=b.nextElementSibling;
-  out.innerHTML=`<b>${ai}-এর পরামর্শ: ${score} / ${esc(d.max)}</b><br>${esc(r.reason||'')}<br><button type="button" data-oex="use" data-score="${score}" class="${oexB}">এই নম্বর বসাও</button>`;
+  out.innerHTML=`<b>${ai}-এর পরামর্শ: ${score} / ${esc(d.max)}</b><br>${esc(r.reason||'')}`+(d.nouse?'':`<br><button type="button" data-oex="use" data-score="${score}" class="${oexB}">এই নম্বর বসাও</button>`);
 }
+oexRun=oeJob(oexRun,'প্রশ্ন তৈরি শেষ।');
+oeReviewAll=oeJob(oeReviewAll,'রিভিউ শেষ।');
 let oexStu=null, oexPhoto=null;
 const oexKeys=['guardian','dob','batch','class_name'];
 async function oexProfile(id){
@@ -10051,7 +10299,7 @@ async function oexPSave(){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-oex]'); if(!b) return; const a=b.dataset.oex;
   if(a==='use'){ const inp=b.closest('[data-aibox]').parentElement.querySelector('[data-grade-q]'); inp.value=b.dataset.score; inp.dispatchEvent(new Event('input',{bubbles:true})); return toast('নম্বর বসেছে। এবার সেভ করে অনুমোদন করুন।','info'); }
-  const fn={gen:oexGen,run:oexRun,save:oexSave,mark:()=>oexMark(b),markall:()=>oexMarkAll(b),sp:()=>oexProfile(b.dataset.id),psave:oexPSave}[a]; if(!fn) return;
+  const fn={reset:()=>{ if(window.oeBusy) return toast('কাজ চলছে, শেষ হলে চাপুন।','warning'); oex$('g-out').innerHTML=''; closeModal(); oexGen(); },gen:oexGen,run:oexRun,save:oexSave,mark:()=>oexMark(b),markall:()=>oexMarkAll(b),sp:()=>oexProfile(b.dataset.id),psave:oexPSave}[a]; if(!fn) return;
   b.disabled=true; try{ await fn(); }catch(err){ toast(err.message||'কাজটি হয়নি','error'); } b.disabled=false;
 });
 
@@ -10768,7 +11016,7 @@ document.addEventListener('click',async e=>{
   });
   ['paste', 'drop', 'copy', 'cut'].forEach(function (evName) {
     document.addEventListener(evName, function (e) {
-      if (!document.getElementById('view-exam-runner') || activeRun.isPractice || !activeRun.blockCopyPaste) return;
+      if (!document.getElementById('view-exam-runner') || (typeof state !== 'undefined' && state.examRun && state.examRun.isDemo) || activeRun.isPractice || !activeRun.blockCopyPaste) return;
       if (!e.target || !e.target.closest || !e.target.closest('#view-exam-runner')) return;
       e.preventDefault();
       var vt = (evName === 'paste' || evName === 'drop') ? 'paste_attempt' : 'copy_attempt';
@@ -10777,12 +11025,12 @@ document.addEventListener('click',async e=>{
     }, true);
   });
   document.addEventListener('contextmenu', function (e) {
-    if (document.getElementById('view-exam-runner') && !activeRun.isPractice && activeRun.blockCopyPaste && e.target && e.target.closest && e.target.closest('#view-exam-runner')) {
+    if (document.getElementById('view-exam-runner') && !(typeof state !== 'undefined' && state.examRun && state.examRun.isDemo) && !activeRun.isPractice && activeRun.blockCopyPaste && e.target && e.target.closest && e.target.closest('#view-exam-runner')) {
       e.preventDefault();
     }
   }, true);
   document.addEventListener('input', function (e) {
-    if (!document.getElementById('view-exam-runner') || activeRun.isPractice || !activeRun.blockCopyPaste) return;
+    if (!document.getElementById('view-exam-runner') || (typeof state !== 'undefined' && state.examRun && state.examRun.isDemo) || activeRun.isPractice || !activeRun.blockCopyPaste) return;
     var el = e.target;
     if (!el || !el.matches || !el.matches('textarea[data-broad-answer], input[data-fill-answer]')) return;
     var prev = Number(el.dataset.prevLen || 0);
@@ -12305,7 +12553,7 @@ setTimeout(function(){window.print();},300);
 };
 var hist=new WeakMap();
 function words(v){return (v.trim().match(/\S+/g)||[]).length;}
-function isBroad(e){return e.target&&e.target.matches&&e.target.matches('textarea[data-broad-answer]');}
+function isBroad(e){if(typeof state!=='undefined'&&state.examRun&&state.examRun.isDemo)return false;return e.target&&e.target.matches&&e.target.matches('textarea[data-broad-answer]');}
 window.addEventListener('beforeinput',function(e){
 if(!isBroad(e))return;var now=Date.now();
 var h=(hist.get(e.target)||[]).filter(function(x){return now-x.t<1000;});
