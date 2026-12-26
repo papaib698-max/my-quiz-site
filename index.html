@@ -2797,7 +2797,7 @@ NOTIFY pgrst, 'reload schema';
       }
       async function sendTelegramAlert(message, eventType = 'info', opts = {}) {
         if (!TELEGRAM_ENABLED) { lastTelegramError = 'Telegram alerts disabled'; return false; }
-        const text = String(message || '').slice(0, 3900);
+        const text = String(message || '').replace(/<\/?(b|i|code|pre)>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').slice(0, 3900);
         const direct = !TELEGRAM_PROXY_URL && TELEGRAM_BOT_TOKEN && ADMIN_CHAT_ID;
         if (!TELEGRAM_PROXY_URL && !direct) return false;
         const adminHdr = await getAdminAuthHeaders();
@@ -3909,14 +3909,74 @@ function toast(msg, type = 'info') {
           return v.toDataURL('image/jpeg', 0.8);
         } finally { URL.revokeObjectURL(u); }
       };
+      function oeForm(title,fields){return new Promise(done=>{
+const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.6);display:grid;place-items:center;padding:16px';
+const c='display:block;width:100%;margin-top:4px;padding:11px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a';
+o.innerHTML=`<form style="background:#fff;color:#0f172a;border-radius:16px;padding:20px;width:100%;max-width:340px;display:grid;gap:12px"><b>${title}</b>${fields.map(([n,l,t])=>`<label>${l}${Array.isArray(t)?`<select name="${n}" style="${c}">${t.map(([v,x])=>`<option value="${v}">${x}</option>`).join('')}</select>`:`<input name="${n}" type="${t}" required style="${c}">`}</label>`).join('')}<button style="padding:11px;border-radius:10px;background:#1d4ed8;color:#fff">ঠিক আছে</button><button type="button">বাতিল</button></form>`;
+o.querySelector('form').onsubmit=e=>{e.preventDefault();o.remove();done(Object.fromEntries(new FormData(e.target)))};
+o.querySelector('[type=button]').onclick=()=>{o.remove();done(null)};document.body.appendChild(o);});}
+const oePhone=v=>normDigits(v||'').replace(/\D/g,'').slice(-10);
+async function oeAcc(body){const c=getAdminClient();const {data}=await c.auth.getSession();
+const r=await fetch(`${state.sb.url}/functions/v1/admin-accounts`,{method:'POST',headers:{'Content-Type':'application/json',apikey:state.sb.key,Authorization:'Bearer '+(data?.session?.access_token||'')},body:JSON.stringify(body)});return r.json();}
+const OE_WAIT='oe_pin_wait';
+async function oePinWaitStart(phone){
+try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission();}catch{}
+const token=await callStudentRpc('oe_pin_wait_start',{p_phone:phone});
+writeJson(OE_WAIT,{token,at:Date.now()});oePinWaitScreen();}
+function oePinWaitScreen(){
+const w=JSON.parse(localStorage.getItem(OE_WAIT)||'null');if(!w)return;
+const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:99998;background:rgba(15,23,42,.6);display:grid;place-items:center;padding:16px';
+o.innerHTML='<div style="background:#fff;color:#0f172a;border-radius:16px;padding:20px;width:100%;max-width:340px;display:grid;gap:12px;text-align:center"><b data-h>⏳ অ্যাডমিন এখনো অ্যাপ্রুভ করেননি</b><div data-t></div><small>এই পেজ বন্ধ করলেও পরে এই ফোন/ব্রাউজারে "PIN ভুলে গেছেন?" চাপলে অবস্থা দেখতে পাবেন।</small><button type="button" data-n hidden style="padding:11px;border-radius:10px;background:#15803d;color:#fff">নতুন PIN দিন</button><button type="button" data-r>নতুন করে অনুরোধ</button><button type="button" data-x>বন্ধ করুন</button></div>';
+document.body.appendChild(o);const q=k=>o.querySelector(k);let ok=false,n=0,timer;
+const close=()=>{clearInterval(timer);o.remove()};
+const check=async()=>{try{if(ok||!(await callStudentRpc('oe_pin_wait_status',{p_token:w.token})))return;}catch{return;}
+ok=true;q('[data-h]').textContent='✅ আপনার PIN রিসেট অ্যাপ্রুভ হয়েছে';q('[data-t]').textContent='';q('[data-n]').hidden=false;
+toast('অ্যাডমিন অ্যাপ্রুভ করেছেন।','success');
+try{navigator.vibrate&&navigator.vibrate(300);if(window.Notification&&Notification.permission==='granted')new Notification('আপনার PIN রিসেট অ্যাপ্রুভ হয়েছে');}catch{}};
+const tick=()=>{if(!ok){const s=Math.floor((Date.now()-w.at)/1000);q('[data-t]').textContent=`অপেক্ষা: ${Math.floor(s/3600)} ঘণ্টা ${Math.floor(s/60)%60} মিনিট ${s%60} সেকেন্ড`;}if(++n%10===0)check();};
+timer=setInterval(tick,1000);tick();check();
+q('[data-x]').onclick=close;
+q('[data-r]').onclick=()=>{close();localStorage.removeItem(OE_WAIT);window.oeForgotPin()};
+q('[data-n]').onclick=async()=>{const p=await oeForm('নতুন PIN',[['pin','নতুন PIN (৪-১২ সংখ্যা)','password'],['again','PIN আবার লিখুন','password']]);if(!p)return;
+if(p.pin!==p.again)return toast('দুটি PIN মিলছে না।','error');
+try{const r=await callStudentRpc('oe_pin_wait_set',{p_token:w.token,p_pin:p.pin});toast(r.ok?'PIN বদলেছে। Student ID: '+r.student_id:r.message,r.ok?'success':'error');if(r.ok){localStorage.removeItem(OE_WAIT);close();}}catch(e){toast(e.message,'error')}};}
+window.oeForgotPin=async()=>{try{
+if(localStorage.getItem(OE_WAIT))return oePinWaitScreen();
+const a=await oeForm('PIN ভুলে গেছেন?',[['how','কীভাবে রিসেট করবেন',[['tg','Telegram OTP'],['admin','আমার Telegram নেই: অ্যাডমিন অ্যাপ্রুভ']]],['phone','রেজিস্টার করা ফোন নম্বর','tel']]);if(!a)return;const phone=oePhone(a.phone);if(phone.length!==10)return toast('১০ সংখ্যার নম্বর দিন।','warning');
+if(a.how==='admin')return await oePinWaitStart(phone);
+const v=await oeTgOtp(phone,'reset');if(!v)return;if(v.skip)return await oePinWaitStart(phone);
+const n=await oeForm('নতুন PIN',[['pin','নতুন PIN (৪-১২ সংখ্যা)','password'],['again','PIN আবার লিখুন','password']]);if(!n)return;
+if(n.pin!==n.again)return toast('দুটি PIN মিলছে না। আবার চেষ্টা করুন।','error');
+const r=await callStudentRpc('oe_otp_reset_pin',{...v,p_pin:n.pin});toast(r.ok?'PIN বদলেছে। Student ID: '+r.student_id:r.message,r.ok?'success':'error');
+}catch(e){toast(e.message,'error')}};
+window.oeForgotAdmin=async()=>{try{
+const a=await oeForm('পাসওয়ার্ড ভুলে গেছেন?',[['phone','অ্যাডমিনের ফোন নম্বর','tel']]);if(!a)return;
+const v=await oeTgOtp(oePhone(a.phone),'reset');if(!v)return;if(v.skip)return toast('অ্যাডমিন রিসেটের জন্য Telegram লাগবে।','warning');
+const n=await oeForm('নতুন পাসওয়ার্ড',[['pw','পাসওয়ার্ড (অন্তত ৮ অক্ষর)','password'],['again','কনফার্ম পাসওয়ার্ড','password']]);if(!n)return;
+if(n.pw!==n.again)return toast('পাসওয়ার্ড মিলছে না। আবার চেষ্টা করুন।','error');
+const r=await oeAcc({action:'reset',otp_id:v.p_otp_id,code:v.p_code,password:n.pw});toast(r.message,r.ok?'success':'error');
+}catch(e){toast(e.message,'error')}};
+window.oeNewAdmin=async()=>{try{
+const n=await oeForm('নতুন অ্যাডমিন',[['email','ইমেল','email'],['phone','ফোন নম্বর','tel'],['password','পাসওয়ার্ড (অন্তত ৮ অক্ষর)','password'],['again','কনফার্ম পাসওয়ার্ড','password']]);if(!n)return;
+if(n.password!==n.again)return toast('পাসওয়ার্ড মিলছে না।','error');
+const r=await oeAcc({action:'create',email:n.email,phone:oePhone(n.phone),password:n.password});toast(r.message,r.ok?'success':'error');
+}catch(e){toast(e.message,'error')}};
+window.oePinRequests=async()=>{try{const c=getAdminClient();
+const q=await c.rpc('oe_pin_requests_admin',{p_close:null});if(q.error)throw q.error;if(!q.data.length)return toast('কোনো PIN অনুরোধ নেই।','info');
+const a=await oeForm('অ্যাপ্রুভ করবেন? ('+q.data.length+')',[['id','শিক্ষার্থী',q.data.map(x=>[x.id,escapeText(x.name+' ('+x.sid+') '+x.phone)])]]);if(!a)return;
+const r=await c.rpc('oe_pin_approve',{p_id:a.id});if(r.error)throw r.error;toast('অ্যাপ্রুভ হয়েছে। শিক্ষার্থী এখন নিজে নতুন PIN দিতে পারবে।','success');
+}catch(e){toast(e.message,'error')}};
+const escapeText=t=>String(t).replace(/[&<>"]/g,m=>'&#'+m.charCodeAt(0)+';');
       function oeHelp() {
-        const o = oeBox('🆘 হেল্প', `<textarea data-m rows="5" placeholder="আপনার সমস্যা লিখুন" style="${oeIn}"></textarea><label style="display:block;margin-bottom:8px">স্ক্রিনশট বা ছবি (ইচ্ছা হলে)<input data-f type="file" accept="image/*" style="${oeIn}"></label><button type="button" data-send style="${oeGo}">পাঠান</button>`);
+        const o = oeBox('🆘 হেল্প', `<input data-mail type="email" placeholder="আপনার ইমেল (ইমেলে উত্তর চাইলে)" style="${oeIn}"><textarea data-m rows="5" placeholder="আপনার সমস্যা লিখুন" style="${oeIn}"></textarea><label style="display:block;margin-bottom:8px">স্ক্রিনশট বা ছবি (ইচ্ছা হলে)<input data-f type="file" accept="image/*" style="${oeIn}"></label><button type="button" data-send style="${oeGo}">পাঠান</button>`);
         const b = o.querySelector('[data-send]');
         b.onclick = async () => {
           const body = o.querySelector('[data-m]').value.trim(), f = o.querySelector('[data-f]').files[0];
           if (!body && !f) return alert('সমস্যা লিখুন বা ছবি দিন।');
           b.disabled = true;
           try {
+            const mail = o.querySelector('[data-mail]').value.trim();
+            if (mail) await callStudentRpc('oe_set_email', { p_token: state.studentSession.token, p_email: mail });
             const id = await callStudentRpc('oe_help_send', { p_token: state.studentSession.token, p_body: body, p_image: f ? await oeShrink(f) : null });
             if (!id) throw new Error('আবার লগইন করুন।');
             let token = '';
@@ -3948,9 +4008,11 @@ function toast(msg, type = 'info') {
             if (!text && !file) return alert('বার্তা লিখুন বা ছবি দিন।');
             q('reply').disabled = true;
             try {
-              const r = await c.rpc('oe_ticket_reply', { p_id: id, p_status: status, p_reply: text, p_image: file ? await oeShrink(file) : null });
+              const ch = await oeForm('উত্তর কোথায় যাবে?', [['via','মাধ্যম',[['telegram','Telegram'],['email','ইমেল'],['both','দুটোতেই']]]]);
+              if (!ch) { q('reply').disabled = false; return; }
+              const r = await c.rpc('oe_ticket_reply_via', { p_id: id, p_status: status, p_reply: text, p_image: file ? await oeShrink(file) : null, p_via: ch.via });
               if (r.error) throw r.error;
-              alert(r.data ? 'নোটিফিকেশন ও Telegram-এ পাঠানো হয়েছে।' : 'নোটিফিকেশনে পাঠানো হয়েছে। এই শিক্ষার্থীর Telegram লিঙ্ক করা নেই।');
+              alert(r.data);
               o.remove(); window.oeHelpAdmin();
             } catch (e) { q('reply').disabled = false; alert('পাঠানো যায়নি: ' + e.message); }
           };
@@ -4693,7 +4755,7 @@ document.body.appendChild(o);
 const [ok, no] = o.querySelectorAll('button');
 ok.onclick = () => { const c = normDigits(o.querySelector('input').value.trim()); if (/^\d{6}$/.test(c)) { o.remove(); done({p_otp_id:d.id,p_code:c}); } };
 no.onclick = () => { o.remove(); done(null); };
-if (purpose === 'signup') { const s=document.createElement('button'); s.type='button'; s.textContent='আমার টেলিগ্রাম নেই (অ্যাডমিন অ্যাক্টিভ করবেন)'; s.style.cssText='padding:11px;border-radius:10px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;font-weight:800'; s.onclick=()=>{ o.remove(); done({skip:true}); }; o.firstElementChild.appendChild(s); }
+if (purpose !== 'login') { const s=document.createElement('button'); s.type='button'; s.textContent='আমার টেলিগ্রাম নেই (অ্যাডমিন অ্যাক্টিভ করবেন)'; s.style.cssText='padding:11px;border-radius:10px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;font-weight:800'; s.onclick=()=>{ o.remove(); done({skip:true}); }; o.firstElementChild.appendChild(s); }
 });
 }
 async function oeOtpLogin() {
@@ -4749,8 +4811,15 @@ async function callStudentRpc(fnName, params = {}) {
             rpc: fnName
           });
         }
+        if (fnName === 'oe_check_dup' && (params.p_sid ? data?.sid : data?.phone)) oeLogEvent('dup', params.p_sid || params.p_phone);
+        if (data?.code === 'STUDENT_ID_EXISTS') oeLogEvent('dup', params.p_student_id);
+        if (data?.code === 'PHONE_EXISTS') oeLogEvent('dup', params.p_phone);
         return data;
       }
+
+      // নতুন অ্যালার্ট: ব্যর্থ হলেও মূল কাজ আটকায় না
+      function oeLogEvent(kind, ref) { callStudentRpc('oe_log_event', { p_kind: kind, p_ref: String(ref || '') }).catch(() => {}); }
+      window.oeLogDownload = (file) => { try { getAdminClient()?.rpc('oe_log_download', { p_file: String(file) }).then(() => {}, () => {}); } catch {} };
 
       async function checkHealth() {
         state.health = { ...state.health, status: 'checking', error: null };
@@ -6352,7 +6421,8 @@ NOTIFY pgrst, 'reload schema';`;
                     </div>
                   </div>
                   <button type="submit" class="oe-login-submit w-full bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-600 hover:from-blue-800 hover:to-cyan-700 text-white text-sm">${esc(t('loginBtn'))} <span class="ml-1">→</span></button>
-                </form>
+                <button type="button" onclick="oeForgotPin()" class="w-full text-xs font-bold underline">PIN ভুলে গেছেন?</button>
+</form>
                 <div class="relative flex items-center gap-3 py-1">
                   <div class="h-px bg-slate-200 flex-1"></div><button type="button" data-action="student-otp-login" class="oe-signup-link text-sm">ফোন + Telegram OTP দিয়ে লগইন</button><div class="h-px bg-slate-200 flex-1"></div>
                 </div>
@@ -6390,7 +6460,8 @@ NOTIFY pgrst, 'reload schema';`;
                     <input id="adm-pass-inp" type="password" required autocomplete="current-password" placeholder="••••••••" class="oe-login-field w-full px-3.5 py-3 focus:border-slate-500 focus:outline-none" />
                   </div>
                   <button type="submit" class="oe-login-submit w-full bg-gradient-to-r from-slate-900 to-indigo-800 hover:from-slate-950 hover:to-indigo-900 text-white text-sm">${esc(t('loginBtn'))} <span class="ml-1">→</span></button>
-                </form>
+                <button type="button" onclick="oeForgotAdmin()" class="w-full text-xs font-bold underline">পাসওয়ার্ড ভুলে গেছেন?</button>
+</form>
                 <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 flex items-start gap-3">
                   <span class="text-lg">🔐</span><p class="text-xs text-slate-500 leading-relaxed">শুধুমাত্র অনুমোদিত অ্যাডমিন অ্যাকাউন্ট এই প্যানেলে প্রবেশ করতে পারবে। শিক্ষার্থীদের জন্য Student Login ব্যবহার করুন।</p>
                 </div>
@@ -7589,6 +7660,8 @@ ${renderTemplatesEditorCard()}
               <div class="oe-tab-strip flex gap-1.5 pb-1 max-w-full">
                 ${tabs.map(([id, lbl]) => `<button type="button" data-action="adm-tab" data-id="${id}" class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 ${state.adminTab === id ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700'}">${esc(lbl)}</button>`).join('')}
                 <button type="button" onclick="oeMsgAdmin()" class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 bg-white border border-slate-200 text-slate-700">✉️ মেসেজ</button>
+          <button type="button" onclick="oePinRequests()" class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 bg-white border border-slate-200 text-slate-700">🔑 PIN অনুরোধ</button>
+          <button type="button" onclick="oeNewAdmin()" class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 bg-white border border-slate-200 text-slate-700">👤 নতুন অ্যাডমিন</button>
           <button type="button" onclick="oeHelpAdmin()" class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 bg-white border border-slate-200 text-slate-700">🆘 হেল্প</button>
           <button type="button" onclick="oeMsAdmin()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700">📜 রেজাল্ট তৈরি</button>
               </div>
@@ -7660,12 +7733,13 @@ ${renderTemplatesEditorCard()}
         catch(e){ if(e.code==='PGRST202') throw new Error(oldErr?.message||'Supabase-এ profile_fix.sql Run করা হয়নি'); throw e; }
       }
       async function oeSaveNew(sid,pin){
-        const {photo,...info}=oeDraft;
+        const {photo,email,...info}=oeDraft;
         try{
           // প্রোফাইল থেকে যে পথে ছবি সেভ হয়, সাইন আপের সময়ও সেই পথ
           let d; try{ d=await callStudentRpc('student_login',{p_student_id:sid,p_pin:String(pin),p_device_id:state.deviceId}); }
           catch(le){ if(le.code!=='PGRST202') throw le; d=await callStudentRpc('student_login',{p_student_id:sid,p_pin:String(pin)}); }
           if(!d?.token) throw new Error(d?.message||'login failed');
+          if(email) await callStudentRpc('oe_set_email',{p_token:d.token,p_email:email}).catch(e=>toast(e.message,'warning'));
           if(photo){
             await callStudentRpc('oe_set_my_photo',{p_token:d.token,p_photo:photo});
             try{ await getAdminClient()?.rpc('oe_photo',{p_token:d.token,p_sid:null,p_photo:photo}); }catch(e){ console.warn(e); }
@@ -7770,6 +7844,7 @@ ${renderTemplatesEditorCard()}
               <input id="ss-phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national" required placeholder="ঠিক ১০টি সংখ্যা লিখুন" class="w-full px-3 py-3 rounded-xl border" />
               <p id="ss-phone-hint" class="text-[11px] text-slate-500 mt-1">ভারতীয় মোবাইল নম্বর অবশ্যই ঠিক ১০ ডিজিটের হতে হবে।</p>
             </div>
+            <div><label class="block text-xs font-bold mb-1">Email / ইমেল *</label><input id="ss-email" type="email" autocomplete="email" class="w-full px-3 py-3 rounded-xl border" /></div>
             <div><label class="block text-xs font-bold mb-1">Details / Batch (Optional)</label><input id="ss-details" maxlength="120" placeholder="Class, batch বা অন্যান্য তথ্য" class="w-full px-3 py-3 rounded-xl border" /></div>
             <div><label class="block text-xs font-bold mb-1">Create PIN / নিজের PIN তৈরি করুন *</label><input id="ss-pin" type="password" inputmode="numeric" autocomplete="new-password" minlength="4" maxlength="12" required placeholder="৪-১২ সংখ্যার PIN" class="w-full px-3 py-3 rounded-xl border font-mono" /></div>
             <div><label class="block text-xs font-bold mb-1">Confirm PIN / PIN আবার লিখুন *</label><input id="ss-pin-confirm" type="password" inputmode="numeric" autocomplete="new-password" minlength="4" maxlength="12" required placeholder="PIN নিশ্চিত করুন" class="w-full px-3 py-3 rounded-xl border font-mono" /></div>
@@ -7823,6 +7898,8 @@ document.getElementById('ss-submit').onclick = async () => {
           if (!name) return toast('আপনার পুরো নাম লিখুন।', 'warning');
           if (!/^[A-Z0-9_-]{4,20}$/.test(studentId)) return toast('Student ID ৪–২০ অক্ষরের হতে হবে; শুধু English letter, number, - ও _ ব্যবহার করুন।', 'warning');
           if (!/^[0-9]{10}$/.test(phone)) return toast('ভুল ফোন নম্বর। ঠিক ১০ ডিজিটের নম্বর লিখুন।', 'warning');
+          const email = document.getElementById('ss-email').value.trim();
+          if (!/^\S+@\S+\.\S+$/.test(email)) return toast('সঠিক ইমেল দিন।', 'warning');
           if (!/^[0-9]{4,12}$/.test(pin)) return toast('PIN ৪ থেকে ১২ সংখ্যার হতে হবে।', 'warning');
           if (pin !== confirmPin) return toast('দুটি PIN মিলছে না।', 'warning');
           if (!oeDraft.photo || !(oeDraft.batch || oeDraft.class_name)) return toast('ছবি এবং ব্যাচ অথবা ক্লাস দিন।', 'warning');
@@ -7844,6 +7921,7 @@ const data = otp.skip
               };
               throw new Error(messages[data?.code] || data?.message || 'Registration failed.');
             }
+            oeDraft.email = email;
             await oeSaveNew(data.student_id, pin);
             closeModal();
             const isPending = Boolean(data.pending_approval || data.approval_status === 'pending');
@@ -9995,7 +10073,7 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
           const b=box(warn+`<img src="${cv.toDataURL('image/jpeg',0.92)}" style="width:100%" alt="সার্টিফিকেট"><button data-p style="${btn}">PNG ডাউনলোড</button><button data-f style="${btn}">PDF ডাউনলোড</button><button data-x style="${btn}">বন্ধ</button>`);
           b.querySelector('[data-x]').onclick=()=>b.remove();
           b.querySelector('[data-p]').onclick=()=>cv.toBlob(bl=>{const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=d.code+'.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);});
-          b.querySelector('[data-f]').onclick=()=>{if(!window.jspdf)return toast('PDF লাইব্রেরি লোড হয়নি','error');const p=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});p.setFillColor(11,27,59);p.rect(0,0,297,210,'F');p.addImage(cv.toDataURL('image/jpeg',0.95),'JPEG',0,6,297,198);p.save(d.code+'.pdf');};
+          b.querySelector('[data-f]').onclick=()=>{if(!window.jspdf)return toast('PDF লাইব্রেরি লোড হয়নি','error');const p=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});p.setFillColor(11,27,59);p.rect(0,0,297,210,'F');p.addImage(cv.toDataURL('image/jpeg',0.95),'JPEG',0,6,297,198);p.save(d.code+'.pdf');window.oeLogDownload?.(d.code+'.pdf');};
         }catch(e){toast(/schema cache/.test(e.message)?'Supabase-এ certificate.sql Run করা হয়নি':e.message||'সার্টিফিকেট তৈরি হয়নি','error');}
       };
       window.oeVerify=async function(code){
@@ -10083,7 +10161,7 @@ if(state.view==='student_dash'){const m=document.querySelector('main');if(!m)ret
           let more=null;try{more=await callStudentRpc('oe_qr_get',{p_code:code});}catch(e){console.warn(e);}
           const b=ov(`<h2 style="color:#047857;font-weight:800">✅ VALID — ডেটাবেসে যাচাই করা</h2><img src="${u}" style="width:100%"><button data-p style="${B}">PNG ডাউনলোড</button><button data-f style="${B}">PDF ডাউনলোড</button>`);
           b.querySelector('[data-p]').onclick=()=>cv.toBlob(l=>{const a=document.createElement('a');a.href=URL.createObjectURL(l);a.download=d.code+'.png';document.body.appendChild(a);a.click();a.remove();});
-          b.querySelector('[data-f]').onclick=()=>{const p=new window.jspdf.jsPDF({unit:'mm',format:'a4'});p.addImage(u,'JPEG',0,0,210,297);p.save(d.code+'.pdf');};
+          b.querySelector('[data-f]').onclick=()=>{const p=new window.jspdf.jsPDF({unit:'mm',format:'a4'});p.addImage(u,'JPEG',0,0,210,297);p.save(d.code+'.pdf');window.oeLogDownload?.(d.code+'.pdf');};
         }catch(e){ov('খোলা যায়নি: '+esc(e.message||''));}
       }
       window.oeMsView=view;
@@ -10494,6 +10572,7 @@ document.addEventListener('click',async e=>{
           const show=h=>{document.body.innerHTML='<div style="min-height:100vh;background:#0b1b3b;padding:14px"><div style="max-width:720px;margin:auto;background:#fffdf5;color:#0b1b3b;border:3px solid #d4a017;border-radius:14px;padding:16px">'+h+'</div></div>';};
           show('যাচাই করা হচ্ছে…');
           try{const d=await callStudentRpc('oe_qr_get',{p_code:dc});
+            if(d?.found)callStudentRpc('oe_log_event',{p_kind:'qr',p_ref:String(dc)}).catch(()=>{});
             const T={marksheet:'রেজাল্ট',certificate:'সার্টিফিকেট',admit:'অ্যাডমিট কার্ড',question:'প্রশ্নপত্র',answer:'উত্তরপত্র',result:'রেজাল্ট'};
             show(d?.found&&d.valid!==false?'<h2 style="font-size:22px;font-weight:800;color:#047857">✅ VALID '+(T[d.doc]||'ডকুমেন্ট')+'</h2>'+oeQrRows(d):'<h2 style="font-size:22px;font-weight:800;color:#be123c">❌ INVALID ডকুমেন্ট</h2>');
           }catch(e){show('যাচাই করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।');}
@@ -10536,7 +10615,7 @@ document.addEventListener('click',async e=>{
         }else if(qt==='true_false'){body=`<div style="padding:8px;background:#f8fafc;border:1px solid #cbd5e1">শিক্ষার্থীর উত্তর: ${esc(oeFmtTF(item.selected_option))} | সঠিক উত্তর: ${esc(oeFmtTF(item.correct_option))}</div>`;}else if(qt==='match'){body=oeRenderMatchRowsHtml(item,true);}else{body=`<div style="padding:9px;background:#f8fafc;border:1px solid #cbd5e1;white-space:pre-wrap"><b>শিক্ষার্থীর উত্তর:</b>\n${esc(item.answer_text||item.selected_option||'উত্তর দেয়নি')}</div>`;}
         const fb=item.admin_feedback?`<div style="margin-top:6px;padding:6px 10px;background:#fffbeb;border:1px solid #fde68a;font-size:12px"><b>মন্তব্য:</b> ${esc(item.admin_feedback)}</div>`:'';const status=item.is_correct===true?'সঠিক উত্তর':item.is_correct===false?'ভুল উত্তর':'লিখিত/মূল্যায়িত উত্তর';return `<div class="oe-a4-qcard" style="border:1.5px solid #cbd5e1;border-radius:12px;padding:12px 14px;margin-bottom:12px"><div style="font-size:15px;font-weight:700;margin-bottom:7px">${qNo}. ${esc(item.question_text||'')} <small>(${esc(meta.short)})</small></div>${body}${fb}<div style="margin-top:8px;padding-top:6px;border-top:1px dashed #e2e8f0;font-size:12px;font-weight:700">প্রাপ্ত নম্বর: ${oeFmtMarks(gotM)} / ${oeFmtMarks(maxM)} | ${status}</div></div>`;}
       function oeChunkQuestionsForA4(answers){const pages=[];let cur=[],long=false;for(let i=0;i<answers.length;i++){const it=answers[i],qt=normalizeQuestionType(it),isLong=qt==='broad'||qt==='match'||String(it.answer_text||'').length+String(it.question_text||'').length>220,limit=(long||isLong)?2:3;if(cur.length>=limit){pages.push(cur);cur=[];long=false;}cur.push({item:it,qNo:i+1});if(isLong)long=true;}if(cur.length)pages.push(cur);return pages;}
-      async function oeExportAnswerSheetA4(sheetData,mode='pdf'){if(!sheetData||!Array.isArray(sheetData.answers)||!sheetData.answers.length)return toast('অ্যানসার শিটে কোনো প্রশ্ন পাওয়া যায়নি।','warning');if(!window.html2canvas)return toast('html2canvas লোড হয়নি — ইন্টারনেট সংযোগ চেক করুন।','error');if((mode==='pdf'||mode==='share-pdf')&&!window.jspdf?.jsPDF)throw new Error('jsPDF লোড হয়নি — ইন্টারনেট সংযোগ চেক করুন।');const stu=sheetData.student||{},exam=sheetData.exam||{},res=sheetData.result||{},groups=oeChunkQuestionsForA4(sheetData.answers),total=groups.length,safe=`${stu.full_name||'Student'}_${stu.student_id||'ID'}`.replace(/[^\w\u0980-\u09FF-]+/g,'_');const stage=document.createElement('div');stage.className='oe-a4-stage';document.body.appendChild(stage);toast(`A4 ${mode.toUpperCase()} তৈরি হচ্ছে (${total} পৃষ্ঠা)...`,'info');try{if(document.fonts?.ready)await document.fonts.ready;const isPdf=(mode==='pdf'||mode==='share-pdf');const pdf=isPdf?new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true}):null;for(let i=0;i<total;i++){const head=i===0?`<div style="background:linear-gradient(125deg,#0f172a,#1d4ed8);color:white;padding:16px 18px;border-radius:14px;margin-bottom:14px"><b>ONLINE EXAMINATION • OFFICIAL ANSWER SHEET</b><div style="font-size:20px;font-weight:800">${esc(exam.title||'Examination')}</div><div style="font-size:13px"><b>শিক্ষার্থী:</b> ${esc(stu.full_name||'—')} | <b>ID:</b> ${esc(stu.student_id||'—')}<br><b>জমার সময়:</b> ${esc(fmtDate(res.submitted_at))} | <b>প্রাপ্ত নম্বর:</b> ${oeFmtMarks(res.obtained_marks)} / ${oeFmtMarks(res.total_marks)} (${res.percentage??0}%) | ${res.passed?'PASS':'FAIL'}</div></div>`:`<div style="border-bottom:2px solid #1d4ed8;padding-bottom:7px;margin-bottom:14px"><b>${esc(exam.title||'Examination')}</b> — ${esc(stu.full_name||'')}</div>`;const page=document.createElement('div');page.className='oe-a4-page';page.innerHTML=`<div>${head}${groups[i].map(x=>oeBuildA4CardHtml(x.item,x.qNo)).join('')}</div><div style="border-top:1px solid #cbd5e1;padding-top:8px;display:flex;justify-content:space-between;font-size:11px"><span>Generated from published examination result.</span><b>পৃষ্ঠা ${i+1} / ${total}</b></div>`;stage.innerHTML='';stage.appendChild(page);const canvas=await window.html2canvas(page,{scale:3,backgroundColor:'#fff',useCORS:true,logging:false,windowWidth:794,windowHeight:1122});if(isPdf){if(i)pdf.addPage('a4','portrait');const img=canvas.toDataURL('image/jpeg',.98);pdf.addImage(img,'JPEG',0,0,210,297,undefined,'SLOW');}else{const a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download=`Answer_Sheet_${safe}_Page_${i+1}.png`;document.body.appendChild(a);a.click();a.remove();await new Promise(r=>setTimeout(r,350));}}if(mode==='share-pdf')return pdf.output('blob');if(mode==='pdf'){pdf.save(`Answer_Sheet_${safe}.pdf`);toast(`✓ ${total} পৃষ্ঠার A4 PDF ডাউনলোড হয়েছে!`,'success');}else toast(`✓ ${total}টি A4 ছবি ডাউনলোড হয়েছে!`,'success');}catch(err){console.error(err);toast(err?.message||'A4 ডাউনলোড ব্যর্থ হয়েছে।','error');}finally{stage.remove();}}
+      async function oeExportAnswerSheetA4(sheetData,mode='pdf'){if(!sheetData||!Array.isArray(sheetData.answers)||!sheetData.answers.length)return toast('অ্যানসার শিটে কোনো প্রশ্ন পাওয়া যায়নি।','warning');if(!window.html2canvas)return toast('html2canvas লোড হয়নি — ইন্টারনেট সংযোগ চেক করুন।','error');if((mode==='pdf'||mode==='share-pdf')&&!window.jspdf?.jsPDF)throw new Error('jsPDF লোড হয়নি — ইন্টারনেট সংযোগ চেক করুন।');const stu=sheetData.student||{},exam=sheetData.exam||{},res=sheetData.result||{},groups=oeChunkQuestionsForA4(sheetData.answers),total=groups.length,safe=`${stu.full_name||'Student'}_${stu.student_id||'ID'}`.replace(/[^\w\u0980-\u09FF-]+/g,'_');const stage=document.createElement('div');stage.className='oe-a4-stage';document.body.appendChild(stage);toast(`A4 ${mode.toUpperCase()} তৈরি হচ্ছে (${total} পৃষ্ঠা)...`,'info');try{if(document.fonts?.ready)await document.fonts.ready;const isPdf=(mode==='pdf'||mode==='share-pdf');const pdf=isPdf?new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true}):null;for(let i=0;i<total;i++){const head=i===0?`<div style="background:linear-gradient(125deg,#0f172a,#1d4ed8);color:white;padding:16px 18px;border-radius:14px;margin-bottom:14px"><b>ONLINE EXAMINATION • OFFICIAL ANSWER SHEET</b><div style="font-size:20px;font-weight:800">${esc(exam.title||'Examination')}</div><div style="font-size:13px"><b>শিক্ষার্থী:</b> ${esc(stu.full_name||'—')} | <b>ID:</b> ${esc(stu.student_id||'—')}<br><b>জমার সময়:</b> ${esc(fmtDate(res.submitted_at))} | <b>প্রাপ্ত নম্বর:</b> ${oeFmtMarks(res.obtained_marks)} / ${oeFmtMarks(res.total_marks)} (${res.percentage??0}%) | ${res.passed?'PASS':'FAIL'}</div></div>`:`<div style="border-bottom:2px solid #1d4ed8;padding-bottom:7px;margin-bottom:14px"><b>${esc(exam.title||'Examination')}</b> — ${esc(stu.full_name||'')}</div>`;const page=document.createElement('div');page.className='oe-a4-page';page.innerHTML=`<div>${head}${groups[i].map(x=>oeBuildA4CardHtml(x.item,x.qNo)).join('')}</div><div style="border-top:1px solid #cbd5e1;padding-top:8px;display:flex;justify-content:space-between;font-size:11px"><span>Generated from published examination result.</span><b>পৃষ্ঠা ${i+1} / ${total}</b></div>`;stage.innerHTML='';stage.appendChild(page);const canvas=await window.html2canvas(page,{scale:3,backgroundColor:'#fff',useCORS:true,logging:false,windowWidth:794,windowHeight:1122});if(isPdf){if(i)pdf.addPage('a4','portrait');const img=canvas.toDataURL('image/jpeg',.98);pdf.addImage(img,'JPEG',0,0,210,297,undefined,'SLOW');}else{const a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download=`Answer_Sheet_${safe}_Page_${i+1}.png`;document.body.appendChild(a);a.click();a.remove();await new Promise(r=>setTimeout(r,350));}}if(mode==='share-pdf')return pdf.output('blob');if(mode==='pdf'){pdf.save(`Answer_Sheet_${safe}.pdf`);window.oeLogDownload?.(`Answer_Sheet_${safe}.pdf`);toast(`✓ ${total} পৃষ্ঠার A4 PDF ডাউনলোড হয়েছে!`,'success');}else toast(`✓ ${total}টি A4 ছবি ডাউনলোড হয়েছে!`,'success');}catch(err){console.error(err);toast(err?.message||'A4 ডাউনলোড ব্যর্থ হয়েছে।','error');}finally{stage.remove();}}
       window.oeExportAnswerSheetA4=oeExportAnswerSheetA4;
 
       /* ===== ENHANCED ANTI-CHEAT (keeps existing violation pipeline) ===== */
