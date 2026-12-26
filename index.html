@@ -6800,6 +6800,8 @@ try { await oeLogoImg?.decode(); } catch {}
 oeLoadLogo();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) oeBrandReady(); });
 function oeSetBrand(v) {
+// সার্ভার থেকে খালি উত্তর এলে সেভ করা নাম/লোগো মুছবে না
+if (!v || !(v.name || v.logo)) return;
 oeBrand = { ...OE_BRAND_DEF, ...(v || {}) };
 try { localStorage.setItem('oe_brand', JSON.stringify(oeBrand)); } catch {}
 oeLoadLogo();
@@ -8075,6 +8077,19 @@ ${rows.map(r => { const st = state.students.find((s) => s.student_id === r.stude
          ======================================================================= */
 
       let oeDraft={}, oeMe=null;
+      async function oeGenStudentId(name, phone, dob, email){
+        const az = t => String(t||'').toUpperCase().replace(/[^A-Z]/g,'');
+        const rnd = () => String(10 + Math.floor(Math.random()*90));
+        const d = String(dob||'').split('-');
+        const n = (az(name) + az(String(email||'').split('@')[0]) + 'ST').slice(0,2);
+        const p = normDigits(String(phone||'')).replace(/\D/g,'').slice(-2) || rnd();
+        const taken = async id => { try { return (await getAdminClient().rpc('oe_check_dup', { p_sid:id, p_phone:'' })).data?.sid; } catch { return false; } };
+        let id = n + p + (d[2] || rnd());           // ৬ অক্ষর
+        if (!(await taken(id))) return id;
+        id += d[1] || rnd();                        // ৮ অক্ষর
+        for (let i = 0; i < 20 && await taken(id); i++) id = id.slice(0,6) + rnd();
+        return id;
+      }
       function oeAddFields(afterId){
         oeDraft={};
         const at=document.getElementById(afterId); if(!at) return;
@@ -8215,11 +8230,11 @@ ${rows.map(r => { const st = state.students.find((s) => s.student_id === r.stude
         openModal(
           'Create Student Account / শিক্ষার্থী নিবন্ধন',
           `<div class="space-y-3 text-sm">
-            <div class="rounded-xl bg-blue-50 border border-blue-100 p-3 text-xs text-blue-800">নিজের পছন্দমতো Student ID তৈরি করুন। ID অবশ্যই ইউনিক হতে হবে—অন্য কেউ ব্যবহার করলে গ্রহণ করা হবে না।</div>
+            <div class="rounded-xl bg-blue-50 border border-blue-100 p-3 text-xs text-blue-800">নিজের পছন্দমতো Student ID দিতে পারেন, অথবা ফাঁকা রাখুন—অটো তৈরি হবে।</div>
             <div><label class="block text-xs font-bold mb-1">Full Name / পুরো নাম *</label><input id="ss-name" maxlength="100" autocomplete="name" required placeholder="আপনার পুরো নাম" class="w-full px-3 py-3 rounded-xl border" /></div>
             <div>
-              <label class="block text-xs font-bold mb-1">Create Student ID / নিজের Student ID তৈরি করুন *</label>
-              <input id="ss-sid" maxlength="20" autocomplete="username" required placeholder="যেমন: RAHUL2026 বা STU-1001" class="w-full px-3 py-3 rounded-xl border font-mono uppercase" />
+              <label class="block text-xs font-bold mb-1">Student ID (ঐচ্ছিক)</label>
+              <input id="ss-sid" maxlength="20" autocomplete="username" placeholder="ফাঁকা রাখলে অটো তৈরি হবে" class="w-full px-3 py-3 rounded-xl border font-mono uppercase" />
               <p id="ss-sid-hint" class="text-[11px] text-slate-500 mt-1">৪–২০ অক্ষর; English letter, number, hyphen (-) ও underscore (_) ব্যবহার করুন।</p>
             </div>
             <div>
@@ -8273,13 +8288,14 @@ phoneInput.addEventListener('input', () => dupCheck(phoneInput, phoneHint, false
 
 document.getElementById('ss-submit').onclick = async () => {
           const name = document.getElementById('ss-name').value.trim();
-          const studentId = sidInput.value.trim().toUpperCase();
+          let studentId = sidInput.value.trim().toUpperCase();
           const phone = normDigits(phoneInput.value.trim()).replace(/\D/g, '');
           const details = document.getElementById('ss-details').value.trim();
           const pin = normDigits(document.getElementById('ss-pin').value.trim());
           const confirmPin = normDigits(document.getElementById('ss-pin-confirm').value.trim());
           if (!name) return toast('আপনার পুরো নাম লিখুন।', 'warning');
-          if (!/^[A-Z0-9_-]{4,20}$/.test(studentId)) return toast('Student ID ৪–২০ অক্ষরের হতে হবে; শুধু English letter, number, - ও _ ব্যবহার করুন।', 'warning');
+          if (!studentId) studentId = await oeGenStudentId(name, phone, oeDraft.dob, document.getElementById('ss-email').value.trim());
+            if (!/^[A-Z0-9_-]{4,20}$/.test(studentId)) return toast('Student ID ৪–২০ অক্ষরের হতে হবে; শুধু English letter, number, - ও _ ব্যবহার করুন।', 'warning');
           if (!/^[0-9]{10}$/.test(phone)) return toast('ভুল ফোন নম্বর। ঠিক ১০ ডিজিটের নম্বর লিখুন।', 'warning');
           const email = document.getElementById('ss-email').value.trim();
           if (!/^\S+@\S+\.\S+$/.test(email)) return toast('সঠিক ইমেল দিন।', 'warning');
@@ -8305,6 +8321,7 @@ const data = otp.skip
               throw new Error(messages[data?.code] || data?.message || 'Registration failed.');
             }
             oeDraft.email = email;
+            toast('আপনার Student ID: ' + studentId, 'success');
             await oeSaveNew(data.student_id, pin);
             closeModal();
             const isPending = Boolean(data.pending_approval || data.approval_status === 'pending');
@@ -8376,11 +8393,12 @@ oePic(stu.id).then((p) => { const im = inp.closest('div').querySelector('[data-p
         };
         document.getElementById('ms-save').onclick = async () => {
           const name = document.getElementById('ms-name').value.trim();
-          const sid = normDigits(document.getElementById('ms-sid').value.trim());
+          let sid = normDigits(document.getElementById('ms-sid').value.trim());
           const phone = document.getElementById('ms-phone').value.trim();
           const det = document.getElementById('ms-det').value.trim();
           const pin = normDigits((document.getElementById('ms-pin')?.value || '').trim());
           if (!name) return toast('Name is required', 'warning');
+          if (!isEdit && !sid) sid = await oeGenStudentId(name, phone, oeDraft.dob, oeDraft.email);
           const c = getAdminClient();
           state.stuRegError = null;
           try {
