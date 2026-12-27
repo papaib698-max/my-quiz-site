@@ -5099,7 +5099,7 @@ const escapeText=t=>String(t).replace(/[&<>"]/g,m=>'&#'+m.charCodeAt(0)+';');
         o.style.cssText = 'position:fixed;inset:0;z-index:99997;background:#0f172a99;display:grid;place-items:center;padding:16px';
         o.innerHTML = `<div style="background:#fff;color:#0f172a;border-radius:16px;padding:18px;width:100%;max-width:340px;display:grid;gap:10px"><b>আমার প্রোফাইল</b>
           <label>নাম<input data-n maxlength="60" ${window.__oeCls ? 'readonly' : ''} value="${esc(state.me?.name || '')}" class="w-full px-3 py-2 rounded-xl border"></label>
-          <label>ছবি<input data-f type="file" accept="image/*" class="w-full"></label>
+          <label>ছবি<input data-f data-crop="admin" type="file" accept="image/*" class="w-full"></label>
           <button type="button" data-s class="p-3 rounded-xl bg-emerald-600 text-white font-bold">সেভ করুন</button><button type="button" data-c class="p-2">বাতিল</button></div>`;
         document.body.appendChild(o);
         o.querySelector('[data-c]').onclick = () => o.remove();
@@ -5109,9 +5109,9 @@ const escapeText=t=>String(t).replace(/[&<>"]/g,m=>'&#'+m.charCodeAt(0)+';');
             if (!name) return toast('নাম লিখুন।', 'error');
             let photo = null;
             if (f) {
-              const b = await createImageBitmap(f), cv = document.createElement('canvas'), k = Math.max(240 / b.width, 240 / b.height);
-              cv.width = cv.height = 240;
-              cv.getContext('2d').drawImage(b, (240 - b.width * k) / 2, (240 - b.height * k) / 2, b.width * k, b.height * k);
+              const b = await createImageBitmap(f), cv = document.createElement('canvas'), k = Math.max(480 / b.width, 480 / b.height);
+              cv.width = cv.height = 480;
+              cv.getContext('2d').drawImage(b, (480 - b.width * k) / 2, (480 - b.height * k) / 2, b.width * k, b.height * k);
               photo = cv.toDataURL('image/jpeg', 0.82);
             }
             const { error } = await getAdminClient().rpc('oe_admin_save_me', { p_name: name, p_photo: photo });
@@ -6951,13 +6951,16 @@ function oeCustomName() { return oeBrand.name !== OE_BRAND_DEF.name ? oeBrand.na
 function oeDrawLogo(x, cx, cy, r) {
 if (!oeLogoImg?.complete || !oeLogoImg.naturalWidth) return false;
 x.save(); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fillStyle = '#ffffff'; x.fill(); x.clip();
-x.drawImage(oeLogoImg, cx - r * 0.82, cy - r * 0.82, r * 1.64, r * 1.64); x.restore(); return true;
+x.drawImage(oeLogoImg, cx - r * 0.98, cy - r * 0.98, r * 1.96, r * 1.96); x.restore(); return true;
 }
 async function oeBrandReady() {
 try { const r = await getAdminClient()?.rpc('oe_public_brand'); if (r && !r.error) oeSetBrand(r.data); } catch {}
 try { await oeLogoImg?.decode(); } catch {}
 }
 oeLoadLogo();
+// অন্য <script> ব্লক (অ্যাডমিট কার্ড, প্রশ্নপত্র, উত্তরপত্র) যেন ব্র্যান্ড পায়
+Object.assign(window, { oeCustomName, oeDrawLogo, oeBrandReady, getAdminClient });
+Object.defineProperty(window, 'oeBrand', { configurable: true, get: () => oeBrand });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) oeBrandReady(); });
 function oeSetBrand(v) {
 // সার্ভার থেকে খালি উত্তর এলে সেভ করা নাম/লোগো মুছবে না
@@ -6975,7 +6978,7 @@ let logo = oeBrand.logo || '';
 openModal('🏫 নাম ও লোগো', `<div class="space-y-3 text-sm">
 <label class="block font-bold">প্রতিষ্ঠানের নাম<input id="br-name" maxlength="60" value="${esc(oeBrand.name)}" class="w-full border rounded-xl px-3 py-2 mt-1"></label>
 <label class="block font-bold">নিচের ছোট লেখা<input id="br-sub" maxlength="80" value="${esc(oeBrand.sub)}" class="w-full border rounded-xl px-3 py-2 mt-1"></label>
-<label class="block font-bold">লোগো<input id="br-file" type="file" accept="image/png,image/jpeg,image/webp" class="block mt-1"></label>
+<label class="block font-bold">লোগো<input id="br-file" data-crop="logo" type="file" accept="image/png,image/jpeg,image/webp" class="block mt-1"></label>
 <img id="br-prev" src="${esc(logo)}" class="w-20 h-20 object-contain ${logo ? '' : 'hidden'}">
 <button type="button" id="br-reset" class="underline text-rose-700">ডিফল্ট লোগো ফিরিয়ে আনুন</button></div>`,
 '<button type="button" id="br-save" class="px-4 py-2.5 rounded-xl bg-orange-600 text-white font-bold">সেভ করুন</button>', 'max-w-sm');
@@ -6985,7 +6988,7 @@ $('br-reset').onclick = () => { logo = ''; $('br-file').value = ''; preview(); }
 $('br-file').onchange = (e) => {
 const f = e.target.files[0]; if (!f) return;
 const url = URL.createObjectURL(f), im = new Image();
-im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 192; const k = Math.min(192 / im.width, 192 / im.height); c.getContext('2d').drawImage(im, (192 - im.width * k) / 2, (192 - im.height * k) / 2, im.width * k, im.height * k); logo = c.toDataURL('image/png'); URL.revokeObjectURL(url); preview(); };
+im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 384; const k = Math.min(384 / im.width, 384 / im.height); c.getContext('2d').drawImage(im, (384 - im.width * k) / 2, (384 - im.height * k) / 2, im.width * k, im.height * k); logo = c.toDataURL('image/png'); URL.revokeObjectURL(url); preview(); };
 im.onerror = () => toast('ছবিটি খোলা গেল না।', 'error');
 im.src = url;
 };
@@ -8302,7 +8305,7 @@ ${rows.map(r => { const st = state.students.find((s) => s.student_id === r.stude
         <label class="block text-xs font-bold">অথবা ক্লাস (স্কুল)<select data-f="class_name" class="${c}">${o([...Array(12)].map((_,i)=>'Class '+(i+1)))}</select></label>
         <label class="block text-xs font-bold">জন্ম তারিখ *<input type="date" data-f="dob" class="${c}"></label>
           <label class="block text-xs font-bold">বাবার নাম<input data-f="guardian" maxlength="100" class="${c}"></label>
-        <label class="block text-xs font-bold">ছবি * (পরে শুধু অ্যাডমিন বদলাতে পারবেন)<input type="file" accept="image/*" data-photo class="${c}"></label><img data-prev class="hidden w-24 h-28 object-cover rounded-lg border">`;
+        <label class="block text-xs font-bold">ছবি * (পরে শুধু অ্যাডমিন বদলাতে পারবেন)<input type="file" accept="image/*" data-photo data-crop="student" class="${c}"></label><img data-prev class="hidden w-24 h-28 object-cover rounded-lg border">`;
         if(afterId!=='ss-details' && afterId!=='ms-det') d.querySelector('[data-f="dob"]').closest('label').remove();
         at.closest('div').after(d);
         oeWire(d);
@@ -8330,10 +8333,10 @@ ${rows.map(r => { const st = state.students.find((s) => s.student_id === r.stude
         document.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>save(x.dataset.del,true));
       }
       async function oePhoto(file){
-        const b=await createImageBitmap(file), cv=document.createElement('canvas'); cv.width=300; cv.height=360;
-        const k=Math.max(300/b.width,360/b.height);
-        cv.getContext('2d').drawImage(b,(300-b.width*k)/2,(360-b.height*k)/2,b.width*k,b.height*k);
-        return cv.toDataURL('image/jpeg',0.82);
+        const b=await createImageBitmap(file), cv=document.createElement('canvas'); cv.width=600; cv.height=720;
+        const k=Math.max(600/b.width,720/b.height);
+        cv.getContext('2d').drawImage(b,(600-b.width*k)/2,(720-b.height*k)/2,b.width*k,b.height*k);
+        let q=0.82,u=cv.toDataURL('image/jpeg',q); while(u.length>190000&&q>0.4) u=cv.toDataURL('image/jpeg',q-=0.1); return u; // সার্ভারের সীমা ২ লক্ষ অক্ষর
       }
       async function oeSaveInfo(token,data){
         let oldErr=null;
@@ -8393,7 +8396,7 @@ ${rows.map(r => { const st = state.students.find((s) => s.student_id === r.stude
       function oeRows(a){ return a.map(([k,v])=>`<div class="flex justify-between gap-3 border-b py-1.5"><span class="text-slate-500">${k}</span><b class="text-right">${esc(String(v||'—'))}</b></div>`).join(''); }
       async function oeProfile(){
         await oeLoadMe(); const m=oeMe; if(!m?.ok) return toast('প্রোফাইল লোড হয়নি।','error');
-        openModal('আমার প্রোফাইল',`<div class="text-sm">${m.photo?`<img src="${esc(m.photo)}" class="w-24 h-28 object-cover rounded-xl mx-auto mb-3">`:'<input type="file" accept="image/*" id="oe-once" class="mb-3"><p class="text-xs mb-2">ছবি একবারই দেওয়া যাবে।</p>'}
+        openModal('আমার প্রোফাইল',`<div class="text-sm">${m.photo?`<img src="${esc(m.photo)}" class="w-24 h-28 object-cover rounded-xl mx-auto mb-3">`:'<input type="file" accept="image/*" id="oe-once" data-crop="student" class="mb-3"><p class="text-xs mb-2">ছবি একবারই দেওয়া যাবে।</p>'}
           ${oeRows([['নাম',m.full_name],['রোল',m.roll_no],['Student ID',m.student_id],['রেজিস্ট্রেশন নং',m.reg_no],['ফোন',m.phone],['বাবার নাম',m.guardian],['জন্ম তারিখ',oeDob(m.dob)],['ব্যাচ',m.batch],['ক্লাস',m.class_name],['PIN / পাসওয়ার্ড',sessionStorage.getItem('oe_pin')||'আবার লগইন করলে দেখা যাবে']])}</div>`,
           '<button type="button" data-oe="result" class="px-4 py-2.5 rounded-xl bg-blue-800 text-white text-xs font-bold">আমার রেজাল্ট</button>','max-w-sm');
         if((!m.batch && !m.class_name) || !m.guardian){
@@ -8420,7 +8423,7 @@ ${rows.map(r => { const st = state.students.find((s) => s.student_id === r.stude
         let link=null; if(oeQrUrl('doc','x')){ try{ link=oeQrUrl('doc',await callStudentRpc('oe_qr_issue',{p_token:state.studentSession.token,p_doc:'result'})); }catch(e){console.warn(e);} }
         let qr=''; try{ const q=qrcode(0,'M'); qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8']; q.addData(link||oeQrText([['Name',m.full_name],['ID',m.student_id],['Reg',m.reg_no],['Roll',m.roll_no],['Marks',got+'/'+tot],['Result',pass?'PASS':'FAIL']])); q.make(); qr=q.createImgTag(3,0); }catch{}
         const html=`<!doctype html><meta charset="utf-8"><title>Result ${esc(m.student_id||'')}</title><style>*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font:13px sans-serif;color:#111}.s{width:800px;margin:auto;background:#fff}.p{padding:12px 20px}table{width:100%;border-collapse:collapse;text-align:center}td,th{border:1px solid #9aa9c7;padding:5px}th{background:${N};color:#fff}@page{size:A4;margin:5mm}</style>
-<div class="s"><div style="background:${N};color:#fff;text-align:center;padding:18px;border-bottom:8px solid #d4a017;border-radius:0 0 50% 50%/0 0 24px 24px"><div style="font:700 32px serif">${oeHasLogo()?`<img src="${oeBrand.logo}" style="height:56px;vertical-align:middle;background:#fff;border-radius:50%;margin-right:8px">`:'🎓 '}${brand}</div><i>Learn • Examine • Excel</i>${br.centerName?`<div>📍 ${esc(br.centerName)}</div>`:''}</div>
+<div class="s"><div style="background:${N};color:#fff;text-align:center;padding:18px;border-bottom:8px solid #d4a017;border-radius:0 0 50% 50%/0 0 24px 24px"><div style="font:700 32px serif">${oeHasLogo()?`<img src="${oeBrand.logo}" style="height:96px;vertical-align:middle;border-radius:50%;margin-right:10px">`:'🎓 '}${brand}</div><i>Learn • Examine • Excel</i>${br.centerName?`<div>📍 ${esc(br.centerName)}</div>`:''}</div>
 <div class="p" style="text-align:center"><div style="display:inline-block;background:${N};color:#fff;border:3px solid #d4a017;border-radius:30px;padding:8px 44px"><div style="font:700 24px serif">🏆 Examination Result</div>Academic Session : ${ses}</div></div>
 <div class="p"><div style="border:2px solid #7d93c4;border-radius:12px;padding:12px;display:flex;gap:16px;justify-content:space-between;align-items:center"><div style="line-height:1.9;font-size:15px">${[['Student Name',m.full_name],["Father's Name",m.guardian],['Date of Birth',oeDob(m.dob)],['Student ID',m.student_id],['Registration No',m.reg_no],['Roll Number',m.roll_no],m.class_name?['Class',m.class_name]:['Batch',m.batch],['Session',ses]].map(([k,v])=>`<b style="color:${N};display:inline-block;width:140px">${k}</b>: <b>${esc(String(v||'—'))}</b>`).join('<br>')}</div><img src="${esc(m.photo||'')}" width="130" height="156" style="border:2px solid ${N};border-radius:8px;object-fit:cover"><div style="text-align:center">${qr}<div style="background:#15803d;color:#fff;border-radius:16px;padding:4px 14px;font-weight:700;margin-top:6px">✔ Verified</div></div></div></div>
 <div class="p"><h3 style="background:${N};color:#fff;display:inline-block;padding:6px 30px;border-radius:20px;margin:0 0 8px">📖 Subject-wise Result</h3><table><tr>${['#','Subject Name','Exam Date','Exam Time','Marks Obtained','Full Marks','Status'].map(h=>`<th>${h}</th>`).join('')}</tr>${rows}</table></div>
@@ -10673,7 +10676,7 @@ if(state.view==='student_dash'){const x=document.getElementById('oe-stu-extra');
         put(d.grade,1153,686,46,90,'#fff');
         put(day(d.issued_at),490,849,28,240);
         put('ID: '+d.code,1152,974,20,330);
-oeDrawLogo(x,770,60,52);oeDrawLogo(x,770,868,48);
+oeDrawLogo(x,770,70,62);oeDrawLogo(x,768,866,90);
 if(oeCustomName()){x.fillStyle='#fffdf5';x.fillRect(518,964,504,36);put(oeBrand.name,770,992,28,490);}
         const ph=await oePic(d.student_id||d.sid||null);
         if(ph){const p=new Image();p.src=ph;await p.decode();x.fillStyle='#c99a2e';x.fillRect(1276,446,148,180);x.drawImage(p,1280,450,140,172);}
@@ -10846,7 +10849,7 @@ async function oexAI(body){
   if(body.action==='generate_questions'){
     const provider=body.payload?.provider||oex$('g-ai')?.value||'claude';
     // ChatGPT দিয়ে বেছে-বেছে তৈরি আগের ফাংশনেই থাকে (চাকরির পরীক্ষায় ওয়েব সার্চ সহ)
-    if(provider!=='openai'||body.payload?.mode==='free'){ fn='oe-multi-ai'; body={...body,payload:{...body.payload,provider}}; }
+    if(window.__oeCls||provider!=='openai'||body.payload?.mode==='free'){ fn='oe-multi-ai'; body={...body,payload:{...body.payload,provider}}; }
   }
   const {data,error}=await getAdminClient().functions.invoke(fn,{body});
   if(error){ let m=error.message; try{ m=(await error.context.json()).error||m; }catch{} throw new Error(m); }
@@ -11174,7 +11177,7 @@ async function oexProfile(id){
   oexStu=s; oexPhoto=null; const photo=await window.oePic(s.id);
   openModal('স্টুডেন্ট প্রোফাইল',`<div class="space-y-2 text-sm">
    <img id="p-img" src="${esc(photo||'')}" alt="ছবি নেই" class="w-28 h-32 object-cover rounded-xl border mx-auto">
-   <label class="block text-xs font-bold">ছবি বদলান<input id="p-file" type="file" accept="image/*" class="${oexC}"></label>
+   <label class="block text-xs font-bold">ছবি বদলান<input id="p-file" data-crop="student" type="file" accept="image/*" class="${oexC}"></label>
    ${oexF('নাম','p-full_name',s.full_name)}${oexF('Student ID','p-student_id',s.student_id)}${oexF('ফোন','p-phone',s.phone)}${oexF('Details','p-details',s.details)}
    ${oexF('বাবার নাম','p-guardian',s.guardian)}${oexF('জন্ম তারিখ','p-dob',s.dob,'date')}${oexF('ব্যাচ','p-batch',s.batch)}${oexF('ক্লাস','p-class_name',s.class_name)}
    <div class="text-xs">${oeRows(Object.entries(s).filter(([k,v])=>v!==null&&v!==''&&!/pin|hash|photo|^id$|device|^(full_name|student_id|phone|details|guardian|dob|batch|class_name)$/.test(k)).map(([k,v])=>[esc(k),typeof v==='object'?JSON.stringify(v):v]))}</div></div>`,
@@ -12123,7 +12126,7 @@ new MutationObserver(()=>{
     var b = readJson(LS_BRAND, null);
     var out = {};
     for (var k in DEFAULT_BRAND) out[k] = (b && b[k]) ? String(b[k]) : DEFAULT_BRAND[k];
-    if (oeCustomName()) { out.orgName = oeBrand.name; out.monogram = oeBrand.name.split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2); out.centerName = oeBrand.sub || out.centerName; }
+    if (oeCustomName()) { out.orgName = oeBrand.name; out.monogram = oeBrand.name.split(/\s+/).map(function (w) { return Array.from(w)[0]; }).slice(0, 2).join(''); out.centerName = oeBrand.sub || out.centerName; }
 return out;
 }
 async function saveBrand(b) {
@@ -13145,7 +13148,7 @@ const table=(rows,y,w,h=48)=>{rows.forEach(r=>{box(X,y,270,h,'#eef2ff');box(X+27
 const sign=(y)=>{['পরীক্ষার্থীর স্বাক্ষর','পরিদর্শকের স্বাক্ষর','পরীক্ষা নিয়ন্ত্রক: '+(brand.examinerName||'')].forEach((s,i)=>{const px=X+i*W/3+20;x.beginPath();x.moveTo(px,y);x.lineTo(px+W/3-40,y);x.strokeStyle=NAVY;x.stroke();txt(s,px+(W/3-40)/2,y+28,17,700,NAVY,'center',W/3-30);});};
 const out=[],save=n=>{drawFooter(x,brand,n,2,A4_H);out.push({pageNo:n,w:A4_W,h:A4_H,pngUrl:cv.toDataURL('image/png'),jpgBytes:dataUrlToBytes(cv.toDataURL('image/jpeg',0.92))});};
 page();
-box(X,52,W,150,NAVY);x.fillStyle='#d4a017';x.fillRect(X,202,W,8);drawCrest(x,X+80,127,48,brand.monogram);
+box(X,52,W,150,NAVY);x.fillStyle='#d4a017';x.fillRect(X,202,W,8);drawCrest(x,X+80,127,66,brand.monogram);
 txt(brand.orgName,A4_W/2+40,108,36,800,'#fff','center',W-200);txt(brand.orgSub||'',A4_W/2+40,143,18,600,'#cbd5e1','center',W-200);
 const QR=await oeSheetQr(sheet,'Admit Card',E);
     txt('প্রবেশপত্র  •  ADMIT CARD',A4_W/2+40,182,26,800,'#fbbf24','center');
@@ -13814,6 +13817,98 @@ async function flush(){
 }
 new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});
 schedule();
+})();
+</script>
+<script id="oe-photo-tools">
+/* ছবি আপলোডের সময় ক্রপ/জুম, আর ছবিতে ক্লিক করলে বড় করে দেখা */
+(function () {
+  const mk = (tag, css, to, text) => { const e = document.createElement(tag); e.style.cssText = css || ''; if (text) e.textContent = text; to && to.appendChild(e); return e; };
+  const BTN = 'border:0;border-radius:12px;padding:11px 14px;font-weight:800;font-size:14px;color:#fff;background:#475569;flex:1';
+  const dialog = (id) => { const d = mk('dialog', 'border:0;border-radius:18px;padding:14px;background:#0f172a;color:#fff;max-width:96vw;max-height:96vh;text-align:center', document.body); d.id = id; d.onclose = () => d.remove(); return d; };
+
+  async function crop(input, file) {
+    let src;
+    try { src = await createImageBitmap(file); } catch { input.value = ''; return alert('ছবিটি খোলা গেল না।'); }
+    const kind = input.dataset.crop, logo = kind === 'logo';
+    const [outW, outH] = kind === 'student' ? [600, 720] : logo ? [768, 768] : [480, 480];
+    const W = Math.min(300, innerWidth - 64), H = W * outH / outW, dpr = window.devicePixelRatio || 1;
+    const d = dialog('oe-crop');
+    mk('div', 'font-weight:800;margin-bottom:8px', d, 'ছবি সরান, জুম করুন');
+    const cv = mk('canvas', `width:${W}px;height:${H}px;touch-action:none;background:repeating-conic-gradient(#cbd5e1 0 25%,#fff 0 50%) 0 0/20px 20px;border-radius:${logo ? '50%' : '10px'};cursor:move;display:block;margin:auto`, d);
+    cv.width = W * dpr; cv.height = H * dpr;
+    const range = mk('input', 'width:100%;margin:14px 0', d); range.type = 'range'; range.min = 1; range.max = 5; range.step = 0.01; range.value = 1;
+    let z = 1, x = 0, y = 0;
+    const scale = () => (logo ? Math.min : Math.max)(W / src.width, H / src.height) * z;
+    const paint = (c, k) => { const s = scale(); c.drawImage(src, (W / 2 + x - src.width * s / 2) * k, (H / 2 + y - src.height * s / 2) * k, src.width * s * k, src.height * s * k); };
+    const draw = () => {
+      const s = scale(), mx = Math.abs(src.width * s - W) / 2, my = Math.abs(src.height * s - H) / 2;
+      x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y));
+      const c = cv.getContext('2d'); c.clearRect(0, 0, cv.width, cv.height); paint(c, dpr);
+    };
+    const zoom = (v) => { const n = Math.max(1, Math.min(5, v)); x *= n / z; y *= n / z; z = n; range.value = n; draw(); };
+    range.oninput = () => zoom(+range.value);
+    const pts = new Map();
+    cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); };
+    cv.onpointerup = cv.onpointercancel = (e) => pts.delete(e.pointerId);
+    cv.onpointermove = (e) => {
+      const old = pts.get(e.pointerId); if (!old) return;
+      const other = [...pts.values()].find((p) => p.pointerId !== e.pointerId);
+      pts.set(e.pointerId, e);
+      if (other) { const dist = (a) => Math.hypot(a.clientX - other.clientX, a.clientY - other.clientY) || 1; zoom(z * dist(e) / dist(old)); }
+      else { x += e.clientX - old.clientX; y += e.clientY - old.clientY; draw(); }
+    };
+    const row = mk('div', 'display:flex;gap:8px', d);
+    mk('button', BTN, row, 'বাতিল').onclick = () => d.close('no');
+    mk('button', BTN, row, '⟳ ঘোরান').onclick = () => {
+      const r = mk('canvas'); r.width = src.height; r.height = src.width;
+      const c = r.getContext('2d'); c.translate(r.width, 0); c.rotate(Math.PI / 2); c.drawImage(src, 0, 0);
+      src = r; x = y = 0; draw();
+    };
+    mk('button', BTN + ';background:#15803d', row, 'ঠিক আছে').onclick = () => d.close('ok');
+    d.onclose = () => {
+      const ok = d.returnValue === 'ok'; d.remove();
+      if (!ok) { input.value = ''; return; }
+      const out = mk('canvas'); out.width = outW; out.height = outH;
+      const c = out.getContext('2d');
+      if (!logo) { c.fillStyle = '#fff'; c.fillRect(0, 0, outW, outH); }
+      paint(c, outW / W);
+      const type = logo ? 'image/png' : 'image/jpeg';
+      out.toBlob((blob) => {
+        const dt = new DataTransfer(); dt.items.add(new File([blob], logo ? 'logo.png' : 'photo.jpg', { type }));
+        input.files = dt.files; input.dataset.cropped = '1';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }, type, 0.85);
+    };
+    draw(); d.showModal();
+  }
+
+  window.addEventListener('change', (e) => {
+    const i = e.target;
+    if (!i.matches || !i.matches('input[type=file][data-crop]')) return;
+    if (i.dataset.cropped) { delete i.dataset.cropped; return; }
+    const f = i.files[0]; if (!f) return;
+    e.stopImmediatePropagation();
+    crop(i, f);
+  }, true);
+
+  let pass = false;
+  window.addEventListener('click', (e) => {
+    const t = e.target;
+    if (pass || !t.closest || t.closest('#oe-lb,#oe-crop')) return;
+    const img = t.closest('.oe-logo-img')?.querySelector('img')
+      || (t.tagName === 'IMG' && (t.matches('.oe-admin-avatar img,img.object-cover,#br-prev') || t.src === window.oeBrand?.logo) ? t : null);
+    if (!img || !img.getAttribute('src')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const btn = img.closest('button');
+    const d = dialog('oe-lb');
+    const big = mk('img', 'width:min(88vw,70vh);max-height:70vh;object-fit:contain;display:block;margin:auto', d); big.src = img.src; big.alt = 'বড় ছবি';
+    const row = mk('div', 'display:flex;gap:8px;margin-top:12px', d);
+    if (btn) mk('button', BTN + ';background:#1d4ed8', row, btn.matches('[data-action="open-diag"]') ? 'স্ট্যাটাস দেখুন' : 'প্রোফাইল খুলুন')
+      .onclick = () => { d.close(); pass = true; try { btn.click(); } finally { pass = false; } };
+    mk('button', BTN, row, 'বন্ধ করুন').onclick = () => d.close();
+    d.onclick = (ev) => { if (ev.target === d || ev.target === big) d.close(); };
+    d.showModal();
+  }, true);
 })();
 </script>
 </body>
