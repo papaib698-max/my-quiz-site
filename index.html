@@ -14322,6 +14322,7 @@ schedule();
 #gz{position:fixed;inset:0;z-index:99999;overflow:auto;background:#f7f8fa;color:#12251f;text-align:center}
 #gz header{position:sticky;top:0;display:flex;gap:12px;align-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;background:#0a332a;color:#fff}
 #gz main{max-width:420px;margin:auto;padding:14px 14px 60px}
+#gz main .gz-cat{min-height:120px;font-size:19px;background:#0a332a;color:#f2b441}#gz main .gz-cat small{color:#fff}
 #gz h3{font-size:19px;font-weight:800;margin:16px 0 10px}
 #gz main button{min-height:48px;padding:8px;border:1px solid #d1d5db;border-radius:12px;background:#fff;color:#12251f;font-weight:700}
 #gz .gz-col,#gz .gz-two,#gz .gz-three,#gz .gz-four{display:grid;gap:8px;margin:10px 0}
@@ -14479,14 +14480,7 @@ async function duels(){
     try{await rpc('gz_respond',{p_id:v.slice(1),p_accept:v[0]==='a'});duels()}catch{fail()}});
 }
 // প্রতিটি প্রশ্ন: প্রশ্ন|সঠিক|ভুল|ভুল|ভুল
-const Q={
-gk:['ভারতের রাজধানী কোনটি?|নয়াদিল্লি|মুম্বাই|কলকাতা|চেন্নাই','ভারত কোন সালে স্বাধীন হয়?|১৯৪৭|১৯৫০|১৯৪২|১৯৩০','ভারতের জাতীয় পশু?|বাঘ|সিংহ|হাতি|ঘোড়া','ভারতের জাতীয় পাখি?|ময়ূর|টিয়া|দোয়েল|কোকিল','ভারতের জাতীয় ফুল?|পদ্ম|গোলাপ|শাপলা|জবা','প্রজাতন্ত্র দিবস কবে?|২৬ জানুয়ারি|১৫ আগস্ট|২ অক্টোবর|১৪ নভেম্বর','ভারতের জাতীয় সঙ্গীত কে লিখেছেন?|রবীন্দ্রনাথ ঠাকুর|বঙ্কিমচন্দ্র|নজরুল ইসলাম|অতুলপ্রসাদ','পশ্চিমবঙ্গের রাজধানী?|কলকাতা|দার্জিলিং|শিলিগুড়ি|দুর্গাপুর','ভারতের প্রথম প্রধানমন্ত্রী?|জওহরলাল নেহরু|মহাত্মা গান্ধী|সর্দার প্যাটেল|রাজেন্দ্র প্রসাদ','ভারতের প্রথম রাষ্ট্রপতি?|রাজেন্দ্র প্রসাদ|জওহরলাল নেহরু|রাধাকৃষ্ণন|জাকির হোসেন','আয়তনে ভারতের বৃহত্তম রাজ্য?|রাজস্থান|উত্তরপ্রদেশ|মধ্যপ্রদেশ|মহারাষ্ট্র','তাজমহল কোন শহরে?|আগ্রা|দিল্লি|জয়পুর|লখনউ'],
-sci:['পানির রাসায়নিক সংকেত?|H₂O|CO₂|O₂|NaCl','সূর্যের সবচেয়ে কাছের গ্রহ?|বুধ|শুক্র|মঙ্গল|পৃথিবী','সালোকসংশ্লেষণে গাছ কোন গ্যাস নেয়?|কার্বন ডাই-অক্সাইড|অক্সিজেন|নাইট্রোজেন|হাইড্রোজেন','বলের একক কী?|নিউটন|জুল|ওয়াট|ভোল্ট','রক্ত পাম্প করে কোন অঙ্গ?|হৃৎপিণ্ড|ফুসফুস|যকৃৎ|বৃক্ক','কোষের শক্তিঘর কোনটি?|মাইটোকন্ড্রিয়া|নিউক্লিয়াস|রাইবোজোম|প্লাস্টিড'],
-eng:['Synonym of "happy"?|joyful|sad|angry|weak','Antonym of "ancient"?|modern|old|huge|rare','সঠিক বানান কোনটি?|necessary|neccessary|necesary|necessery','"সাহসী" এর ইংরেজি?|brave|shy|lazy|calm','সঠিক বানান কোনটি?|receive|recieve|receeve|receve','Meaning of "rapid"?|fast|slow|quiet|heavy'],
-brain:['২, ৪, ৮, ১৬, ?|৩২|২৪|২০|১৮','৫টি মেশিন ৫ মিনিটে ৫টি জিনিস বানায়। ১০০টি মেশিনে ১০০টি বানাতে কত মিনিট?|৫|১০০|২০|১','১, ১, ২, ৩, ৫, ?|৮|৭|৬|১০','একটি ঘড়িতে ৩:০০টায় দুই কাঁটার কোণ?|৯০°|৪৫°|১২০°|১৮০°','কোনটি আলাদা?|গাজর|আম|কলা|লিচু'],
-fun:['কোন জিনিস যত শুকায় তত ভেজে?|তোয়ালে|স্পঞ্জ কেক|নদী|ছাতা','কোন মাসে ২৮ দিন আছে?|সব মাসেই|শুধু ফেব্রুয়ারি|জানুয়ারি|মার্চ','কার দাঁত আছে কিন্তু কামড়ায় না?|চিরুনি|কুমির|বিড়াল|কুকুর','কী ভাঙলে তবেই ব্যবহার করা যায়?|ডিম|চেয়ার|কলম|আয়না','কোন ঘরে দরজা-জানালা নেই?|মাশরুম|রান্নাঘর|পড়ার ঘর|গুদামঘর'],
-flag:'🇮🇳|ভারত,🇧🇩|বাংলাদেশ,🇯🇵|জাপান,🇨🇳|চীন,🇺🇸|যুক্তরাষ্ট্র,🇬🇧|যুক্তরাজ্য,🇫🇷|ফ্রান্স,🇩🇪|জার্মানি,🇧🇷|ব্রাজিল,🇦🇷|আর্জেন্টিনা,🇨🇦|কানাডা,🇸🇦|সৌদি আরব'.split(',')};
-Q.flag=Q.flag.map((x,_,a)=>{const[f,n]=x.split('|');return[f,n,...mix(a.filter(y=>y!==x)).slice(0,3).map(y=>y.split('|')[1])].join('|')});
+const Q={gk:[],sci:[],eng:[],brain:[],fun:[],flag:[],capital:[]};
 function clock(sec,done){let t=sec;every(()=>{const e=$('#gz-t');if(e)e.textContent=--t;if(t<=0)done()},1000);return el(`⏱ <b id="gz-t">${sec}</b> সেকেন্ড`)}
 const G={
 fun:['🤪','মজার ধাঁধা',()=>quiz('fun')],
@@ -14495,9 +14489,7 @@ brain:['🧩','Brain Puzzle',()=>quiz('brain')],
 sci:['🔬','Science Quiz',()=>quiz('sci')],
 eng:['📘','Vocabulary',()=>quiz('eng')],
 flag:['🚩','Guess the Flag',()=>quiz('flag')],
-math:['➗','Math Challenge',()=>{let s=0,a;const c=clock(30,()=>end(s));
-  const next=()=>{const x=2+rnd(12),y=2+rnd(12),o=rnd(3);a=[x+y,x-y,x*y][o];put(c.replace('>30<',`>${$('#gz-t')?.textContent||30}<`)+`<h3>${x} ${'+−×'[o]} ${y} = ?</h3>`+el(mix([a,a+1+rnd(3),a-1-rnd(3),a+10]).map(v=>btn(v,v)).join(''),'gz-two'))};
-  next();tap(v=>{s+=+v===a?5:-2;liveMyScore=Math.max(0,s);sfx(+v===a?'ok':'bad');next()})}],
+math:['➗','Math Challenge'],
 memory:['🃏','Memory Match',()=>{const c=mix([...'🍎🍌🍇🍉🥭🍓🍍🥝'].flatMap(x=>[x,x]));let open=[],found=0,moves=0;
   put(el(c.map((_,i)=>btn('❔',i)).join(''),'gz-four'));
   tap((i,b)=>{if(open.length>1||b.textContent!=='❔')return;b.textContent=c[i];open.push(b);if(open.length<2)return;moves++;
@@ -14530,9 +14522,12 @@ ttt:['❌','Tic Tac Toe',()=>{put(el(btn('কম্পিউটারের স�
   const play=i=>{b[i]=t;if(win(t)){const w=t;return end(mode==='c'&&w==='O'?0:30,w+' জিতেছে')}if(b.every(Boolean))return end(10,'ড্র!');t=t==='X'?'O':'X';draw();
     if(mode==='c'&&t==='O')later(()=>{const free=b.flatMap((v,i)=>v?[]:[i]);const find=p=>free.find(i=>{b[i]=p;const r=win(p);b[i]='';return r});play(find('O')??find('X')??(b[4]?mix(free)[0]:4))},400)};
   draw();tap(i=>{if(!b[i]&&!(mode==='c'&&t==='O'))play(+i)})})}],
-rps:['✊','Rock Paper Scissors',()=>{let s=0,r=0;const h=['✊','✋','✌️'];
-  const draw=m=>put(el(`রাউন্ড ${r+1}/5 • ${m}`)+el(h.map((v,i)=>btn(v,i,'gz-flag')).join(''),'gz-three'));draw('বেছে নিন');
-  tap(i=>{const c=rnd(3),d=(+i-c+3)%3;if(d===1){s+=10;liveMyScore=s;sfx('ok')}else sfx('tap');if(++r===5)return end(s);draw(`কম্পিউটার ${h[c]} — ${d===0?'ড্র':d===1?'আপনি জিতলেন':'হেরে গেলেন'}`)})}],
+rps:['✊','Rock Paper Scissors',()=>{let s=0,r=0,busy=false;const h=['✊','✋','✌️'],n=['পাথর','কাগজ','কাঁচি'];
+  const draw=(turn,me,pc,msg,col)=>put(`<h3 style="background:${col};color:#fff;border-radius:14px;padding:12px;text-align:center">${turn}</h3><p style="text-align:center">রাউন্ড ${Math.min(r+1,5)}/5 • আপনার স্কোর ${s}</p><div style="display:flex;justify-content:space-around;text-align:center"><div><b>আপনি</b><div style="font-size:64px">${me}</div></div><b style="align-self:center">VS</b><div><b>কম্পিউটার</b><div style="font-size:64px">${pc}</div></div></div><p style="text-align:center;font-weight:800">${msg}</p>`+el(h.map((v,i)=>btn(v+'<br><small>'+n[i]+'</small>',i,'gz-flag')).join(''),'gz-three')+'<p class="gz-hint">পাথর কাঁচিকে, কাঁচি কাগজকে, কাগজ পাথরকে হারায়। বন্ধুর সাথে খেললে দুজনেই আলাদা করে খেলবেন, যার পয়েন্ট বেশি সে জিতবে।</p>');
+  const mine=()=>draw('👉 আপনার পালা: নিচের একটিতে চাপুন','❔','❔','','#16a34a');mine();
+  tap(i=>{if(busy)return;busy=true;const m=+i,c=rnd(3),d=(m-c+3)%3;draw('⏳ কম্পিউটারের পালা…',h[m],'🤔','একটু অপেক্ষা করুন','#ea580c');
+    later(()=>{if(d===1){s+=10;liveMyScore=s;sfx('ok')}else sfx('tap');draw('ফলাফল',h[m],h[c],d===0?'ড্র!':d===1?'✅ আপনি জিতলেন (+10)':'❌ কম্পিউটার জিতেছে','#4f46e5');r++;
+      later(()=>{if(r===5)return end(s);busy=false;mine()},1600)},800)})}],
 react:['⚡','Reaction Test',()=>{let t=0;put(btn('সবুজ হলেই চাপুন','r','gz-pad'));const b=$('.gz-pad');
   later(()=>{t=performance.now();b.classList.add('good');b.textContent='চাপুন!'},1500+rnd(2500));
   tap(()=>{if(!t)return end(0,'আগেই চেপেছেন');const ms=Math.round(performance.now()-t);end(Math.max(5,(800-ms)/6),ms+' মিলিসেকেন্ড')})}],
@@ -14542,10 +14537,7 @@ mole:['🐹','Whack-a-Mole',()=>{let s=0,m=-1;put(clock(30,()=>end(s))+el(Array.
 color:['🎨','Color Match',()=>{let s=0,a;const n=['লাল','নীল','সবুজ','কমলা'],h=['#dc2626','#2563eb','#16a34a','#ea580c'];const c=clock(30,()=>end(s));
   const next=()=>{a=rnd(4);put(c.replace('>30<',`>${$('#gz-t')?.textContent||30}<`)+`<p>লেখাটির রং বেছে নিন</p><h3 class="gz-big" style="color:${h[a]}">${n[rnd(4)]}</h3>`+el(n.map((v,i)=>btn(v,i)).join(''),'gz-two'))};
   next();tap(i=>{s+=+i===a?5:-2;liveMyScore=Math.max(0,s);sfx(+i===a?'ok':'bad');next()})}],
-type:['⌨️','Typing Test',()=>{const text=mix(['ভারত আমার দেশ এবং আমি আমার দেশকে ভালোবাসি','The quick brown fox jumps over the lazy dog','Practice every day to learn faster'])[0];let t=0;
-  put(`<p><b>${text}</b></p><textarea id="gz-in" rows="3" placeholder="এখানে টাইপ করুন" onpaste="return false"></textarea>`+btn('জমা দিন','s','gz-main'));
-  $('#gz-in').oninput=()=>t||=performance.now();
-  tap(()=>{const v=$('#gz-in').value;if(!t)return;const ok=[...v].filter((c,i)=>c===[...text].join('')[i]).length,acc=ok/Math.max(v.length,text.length),wpm=ok/5/((performance.now()-t)/60000);end(wpm*acc,`${Math.round(wpm)} WPM • ${Math.round(acc*100)}% নির্ভুল`)})}]
+type:['⌨️','Typing Test']
 };
 function pad(){return el([['◀',0],['▲',2],['▼',3],['▶',1]].map(([t,v])=>btn(t,v)).join(''),'gz-four')}
 function runRaw(k){stop();duel=null;cur=k;liveMyScore=0;$('#gz-title').textContent=G[k][1];$('#gz-body').onclick=null;G[k][2]()}
@@ -14588,9 +14580,9 @@ function home(){
   const k=Object.keys(G),top=Object.values(db()).sort((a,b)=>b.xp-a.xp).slice(0,5);
   rpc('gz_board').then(l=>{const e=$('#gz-board');if(e&&l?.length)e.innerHTML='<h3>লিডারবোর্ড (সব ছাত্র)</h3><ol>'+l.map(r=>`<li>${x(r.name)} — ${r.xp} XP</li>`).join('')+'</ol>'}).catch(()=>{});
   put(el(`<b>লেভেল ${1+(p.xp/200|0)}</b> • ${p.xp} XP<progress max="200" value="${p.xp%200}"></progress>`,'gz-hero')+btn('⚔️ অনলাইন চ্যালেঞ্জ','duels','gz-main')+
-   '<h3>📚 শেখার গেম (সবগুলো বন্ধুর সাথে!)</h3>'+el([...k.slice(1,7),'words','geo','mathrush','simon'].filter(v=>G[v]).map(card).join(''),'gz-two')+'<h3>🎉 মজার গেম (সবগুলো বন্ধুর সাথে!)</h3>'+el(['fun',...k.slice(7).filter(v=>!['words','geo','mathrush','simon'].includes(v))].map(card).join(''),'gz-two')+
+   el(btn('📚 শিক্ষামূলক গেম<small>'+cats().e.length+'টি গেম</small>','cat-e','gz-cat')+btn('🎉 মজার গেম<small>'+cats().f.length+'টি গেম</small>','cat-f','gz-cat'),'gz-two')+
    '<div id="gz-board"><h3>লিডারবোর্ড (এই ডিভাইস)</h3>'+(top.length?'<ol>'+top.map(x=>`<li>${String(x.name).replace(/[<>&]/g,'')} — ${x.xp} XP</li>`).join('')+'</ol>':'<p>একটি গেম খেলে প্রথম নাম তুলুন।</p>')+'</div>'+btn('🔔 আমার ইনভাইট','inbox'));
-  tap(v=>v==='duels'?duels():v==='inbox'?(cur='quiz',inbox()):start(v));
+  tap(v=>v.startsWith('cat-')?showCat(v[4]):v==='duels'?duels():v==='inbox'?(cur='quiz',inbox()):start(v));
 }
 function open(mode){
   const existing=$('#gz');
@@ -14600,7 +14592,7 @@ function open(mode){
   document.body.appendChild(d);
   $('#gz-sfx').onclick=()=>{sfxOn=!sfxOn;try{localStorage.setItem('oe_gz_sfx',sfxOn?'1':'0')}catch{}$('#gz-sfx').textContent=sfxOn?'🔊':'🔇';if(sfxOn)sfx('tap')};
   $('#gz-bell').onclick=()=>lobby('join');
-  $('#gz-back').onclick=()=>{hideVsHud();if(duel=null,room=null,cur)home();else{stop();d.remove()}};
+  $('#gz-back').onclick=()=>{hideVsHud();if(duel=null,room=null,cur)(gzCat&&cur!=='cat'&&G[cur])?showCat(gzCat):(gzCat='',home());else{stop();d.remove()}};
   if(mode==='create'||mode==='join')lobby(mode);else home();
 }
 const x=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -14608,16 +14600,16 @@ const token=()=>{try{return JSON.parse(localStorage.getItem('oe_student_session_
 const rpc=(f,p={})=>callStudentRpc(f,{p_token:token(),...p});
 const fail=()=>put('<p>সার্ভারে সংযোগ হয়নি। অ্যাডমিনকে gamezone.sql Run করতে বলুন।</p>');
 const SUB={gk:'ভারত ও সাধারণ জ্ঞান',sci:'বিজ্ঞান',eng:'English',brain:'ধাঁধা'};
-async function load(k){let l=[];try{l=await rpc('gz_questions',{p_subject:k})||[]}catch{}
-  return l.length>=5?l:mix(Q[k]).slice(0,5)}
+let load;
+let setInfo='';
 async function quiz(k,mode,match){
-  stop();put('<p>প্রশ্ন আসছে…</p>');const g=cur,list=match?match.questions:await load(k);if(g!==cur||!$('#gz'))return;
+  stop();put('<p>প্রশ্ন আসছে…</p>');const g=timers;setInfo='';const list=match?match.questions:await load(k);if(g!==timers||!$('#gz'))return;
   let n=0,me1=0,cpu=0;
   const next=()=>{
     if(n>=list.length){if(match){rpc('gz_submit',{p_id:match.id,p_score:me1}).catch(()=>{});return end(me1,'জমা হয়েছে। ফলাফল ইনভাইট তালিকায় দেখুন')}
       return end(me1,mode==='cpu'?`কম্পিউটার ${cpu} • ${me1>cpu?'আপনি জিতলেন':me1<cpu?'কম্পিউটার জিতেছে':'ড্র!'}`:'')}
     const[q,right,...w]=list[n].split('|'),o=mix([right,...w]);let done=false;
-    put(el(`প্রশ্ন ${n+1}/${list.length}${mode==='cpu'?' • কম্পিউটার '+cpu:''}`)+`<h3 class="${k==='flag'?'gz-flag':''}">${x(q)}</h3>`+el(o.map((v,i)=>btn(x(v),i)).join(''),'gz-col'));
+    put(el(`${setInfo}প্রশ্ন ${n+1}/${list.length}${mode==='cpu'?' • কম্পিউটার '+cpu:''}`)+`<h3 class="${k==='flag'&&q.length<8?'gz-flag':''}">${x(q)}</h3>`+el(o.map((v,i)=>btn(x(v),i)).join(''),'gz-col'));
     tap((i,b)=>{if(done)return;done=true;if(o[i]===right)me1+=10;else b.classList.add('bad');if(mode==='cpu'&&Math.random()<.6)cpu+=10;
       $(`#gz-body [data-i="${o.indexOf(right)}"]`).classList.add('good');n++;later(next,900)});
   };next();
@@ -14692,27 +14684,8 @@ stop10:['⏱️','সঠিক ১০ সেকেন্ড',()=>{
     }
   });
 }],
-geo:['🗺️','রাজ্য ও রাজধানী',()=>{
-  const S=[['পশ্চিমবঙ্গ','কলকাতা'],['মহারাষ্ট্র','মুম্বাই'],['তামিলনাড়ু','চেন্নাই'],['কর্ণাটক','বেঙ্গালুরু'],['রাজস্থান','জয়পুর'],['গুজরাট','গান্ধীনগর'],['বিহার','পাটনা'],['উত্তরপ্রদেশ','লখনউ'],['আসাম','দিসপুর'],['পাঞ্জাব','চণ্ডীগড়'],['কেরালা','তিরুবনন্তপুরম'],['ওড়িশা','ভুবনেশ্বর']];
-  const qs=mix(S).slice(0,6);let n=0,sc=0;
-  const next=()=>{if(n>=qs.length)return end(sc,`রাজ্য ও রাজধানী: ${sc}/60`);
-    const[st,cap]=qs[n],opts=mix([cap,...mix(S.map(a=>a[1]).filter(c=>c!==cap)).slice(0,3)]);let hit=false;
-    put(el(`প্রশ্ন ${n+1}/${qs.length} • স্কোর ${sc}`,'gz-hero')+`<h3>${st}-এর রাজধানী কোনটি?</h3>`+el(opts.map((v,i)=>btn(v,i)).join(''),'gz-two'));
-    tap((i,b)=>{if(hit)return;hit=true;if(opts[i]===cap){sc+=10;liveMyScore=sc;sfx('ok');b.classList.add('good')}else{b.classList.add('bad');$(`#gz-body [data-i="${opts.indexOf(cap)}"]`)?.classList.add('good')}n++;later(next,750)});
-  };next();
-}],
-mathrush:['🧮','দ্রুত গুণ-ভাগ',()=>{
-  let s=0,streak=0,ans=0;const c=clock(35,()=>end(s,`দ্রুত গণিত • স্কোর ${s}`));
-  const next=()=>{
-    const t=rnd(3);let q='';
-    if(t===0){const a=3+rnd(11),b=3+rnd(11);ans=a*b;q=`${a} × ${b} = ?`}
-    else if(t===1){const b=2+rnd(9),res=2+rnd(11);ans=res;q=`${b*res} ÷ ${b} = ?`}
-    else{const a=2+rnd(13);ans=a*a;q=`${a}² = ?`}
-    const opts=mix([ans,ans+2+rnd(5),Math.max(1,ans-2-rnd(5)),ans+10]);
-    put(c.replace('>35<',`>${$('#gz-t')?.textContent||35}<`)+el(`🔥 স্ট্রিক ${streak} • স্কোর ${s}`,'gz-hero')+`<h3>${q}</h3>`+el(opts.map(v=>btn(v,v)).join(''),'gz-two'));
-  };
-  next();tap(v=>{if(+v===ans){streak++;s+=6+Math.min(10,streak*2);liveMyScore=s;sfx('ok')}else{streak=0;s=Math.max(0,s-2)}next()});
-}],
+geo:['🗺️','রাজধানী চেনা'],
+mathrush:['🧮','দ্রুত গুণ-ভাগ'],
 catch:['🧺','ফল ধরো',()=>{
   const{k,w,h}=full(),F=['🍎','🥭','🍇','🍓','🍊','🍌'];let bx=w/2,s=0,miss=0,items=[],t=0;
   const move=e=>{const r=e.currentTarget.getBoundingClientRect();bx=Math.max(36,Math.min(w-36,e.clientX-r.left))};
@@ -14745,17 +14718,8 @@ bubble:['🫧','বাবল পপ',()=>{
   },420);
   tap((i,b)=>{if(!b.dataset.live)return;s+=b.dataset.live==='2'?10:3;liveMyScore=s;sfx('ok');b.dataset.live='';b.textContent='💥';b.style.background='';later(()=>{if(!b.dataset.live)b.textContent=''},180)});
 }],
-words:['🔍','Word Search',()=>{const W=['INDIA','TIGER','LOTUS','GANGA','MANGO'],g=Array(64).fill('');
-  mix([0,1,2,3,4,5,6,7]).slice(0,5).forEach((r,i)=>{const c=rnd(4);[...W[i]].forEach((ch,j)=>g[r*8+c+j]=ch)});
-  g.forEach((v,i)=>g[i]=v||'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[rnd(26)]);let a=null,found=[];
-  put(el('খুঁজুন: '+W.join(', ')+'<br>শব্দের প্রথম ও শেষ অক্ষরে চাপুন')+el(g.map((v,i)=>btn(v,i)).join(''),'gz-eight'));
-  tap((i,b)=>{i=+i;if(a===null){a=i;b.classList.add('sel');return}const s=$(`#gz-body [data-i="${a}"]`);s.classList.remove('sel');
-    const ids=[];if((a/8|0)===(i/8|0))for(let j=a;j<=i;j++)ids.push(j);const w=ids.map(j=>g[j]).join('');a=null;
-    if(W.includes(w)&&!found.includes(w)){found.push(w);ids.forEach(j=>$(`#gz-body [data-i="${j}"]`).classList.add('good'));if(found.length===5)later(()=>end(100),600)}})}],
-picture:['🖼️','Guess the Picture',()=>{const P=[['🐘','হাতি'],['🐅','বাঘ'],['🦚','ময়ূর'],['🥭','আম'],['🚂','ট্রেন'],['🚀','রকেট'],['🌻','সূর্যমুখী'],['🐪','উট']];
-  const[pic,ans]=P[rnd(8)],o=mix([ans,...mix(P.map(p=>p[1]).filter(v=>v!==ans)).slice(0,3)]),hid=mix([0,1,2,3,4,5,6,7,8]).slice(1);let s=90;
-  put(`<div class="gz-pic"><span>${pic}</span>${[...Array(9).keys()].map(i=>`<i data-t="${i}" style="left:${i%3*33.33}%;top:${(i/3|0)*33.33}%;opacity:${hid.includes(i)?1:0}"></i>`).join('')}</div>`+btn('আরেকটু দেখান','m')+el(o.map((v,i)=>btn(v,i)).join(''),'gz-two'));
-  tap(v=>{if(v==='m'){if(hid.length){$(`[data-t="${hid.pop()}"]`).style.opacity=0;s-=10}}else end(o[v]===ans?s:0,'উত্তর: '+ans)})}],
+words:['🔍','Word Search'],
+picture:['🖼️','Guess the Picture'],
 flappy:['🐦','Flappy Bird',()=>{const{k,w,h}=full(),G0=h-60;let y=h*.4,v=0,px=w+40,gap=h*.45,s=0,t=0,on=false,done=false;
   const flap=()=>{on=true;v=-6};$('#gz').onpointerdown=e=>{if(!e.target.closest('button'))flap()};onKey=flap;
   every(()=>{t++;if(on){v+=.36;y+=v;px-=2.8}if(px<-64){px=w+10;gap=110+rnd(Math.max(1,G0-220));done=false}
@@ -14810,14 +14774,83 @@ G.runner=['🏃‍♀️','দৌড়বাজ মেয়ে',()=>{const{k,w
 // --- কঠিন থেকে কঠিনতর কুইজ, ৩টি জীবন ---
 quiz=function(k,mode,match){
   if(mode||match||!SUB[k]&&k!=='fun')return oQuiz(k,mode,match);
-  stop();put(el(btn('📚 সহজ থেকে কঠিন','all','gz-main')+btn('🔥 Too Hard','hard'),'gz-col'));
-  tap(async lv=>{put('<p>প্রশ্ন আসছে…</p>');let l=[];try{l=await rpc(lv==='hard'?'gz_hard_questions':'gz_level_questions',{p_subject:k})||[]}catch{}
+  stop();put(el(btn('📚 সেট ধরে খেলুন (১০০+ সেট)','all','gz-main')+btn('🔥 Too Hard','hard'),'gz-col'));
+  tap(async lv=>{put('<p>প্রশ্ন আসছে…</p>');let l=[];try{l=lv==='hard'?await rpc('gz_hard_questions',{p_subject:k})||[]:await load(k)}catch{}
     if(!l.length)l=mix(Q[k]);if(cur)ask(l,lv==='hard'?15:10,3,(sc)=>end(sc))})};
 function ask(list,pts,lives,done,onScore){let n=0,s=0;const next=()=>{
   if(n>=list.length||!lives)return done(s);const[q,right,...w]=list[n].split('|'),o=mix([right,...w]);let hit=false;
   put(el(`প্রশ্ন ${n+1}/${list.length} • ${lives>9?'':'❤️'.repeat(lives)} • স্কোর ${s}`,'gz-hero')+`<h3>${x(q)}</h3>`+el(o.map((v,i)=>btn(x(v),i)).join(''),'gz-col'));
   tap((i,b)=>{if(hit)return;hit=true;if(o[i]===right)s+=pts;else{lives--;b.classList.add('bad')}onScore?.(s);$(`#gz-body [data-i="${o.indexOf(right)}"]`).classList.add('good');n++;later(next,900)})};next()}
 // --- অনলাইন রুম ---
+/* === নতুন গেম + দুই ক্যাটাগরি === */
+let gzCat='';
+const uniq=a=>[...new Set(a)];
+const quizRun=gen=>()=>{let n=0,s=0;const next=()=>{if(n===10)return end(s);const[q,a,w]=gen();const o=mix([String(a),...mix(uniq(w.map(String)).filter(v=>v!==String(a))).slice(0,3)]);let done=false;
+ put(el(`প্রশ্ন ${++n}/১০ • স্কোর ${s}`,'gz-hero')+`<h3>${q}</h3>`+el(o.map((v,i)=>btn(v,i)).join(''),'gz-col'));
+ tap((i,b)=>{if(done)return;done=true;if(o[i]===String(a)){s+=10;liveMyScore=s;b.classList.add('good')}else{b.classList.add('bad');document.querySelectorAll('#gz-body [data-i]')[o.indexOf(String(a))].classList.add('good')}later(next,800)})};next()};
+const near=(q,a)=>[q,a,[a+1,a-1,a+2,a-2,a+10].filter(v=>v>=0)];
+const R=(a,b)=>a+rnd(b-a+1), gcd=(a,b)=>b?gcd(b,a%b):a;
+const roman=n=>{let s='';for(const[v,r]of[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']])while(n>=v){s+=r;n-=v}return s};
+const isP=n=>{if(n<2)return false;for(let i=2;i*i<=n;i++)if(n%i===0)return false;return true};
+const MATH={add:['➕','যোগের খেলা',()=>{const a=R(10,99),b=R(10,99);return near(a+' + '+b,a+b)}],
+sub:['➖','বিয়োগের খেলা',()=>{const a=R(50,150),b=R(5,49);return near(a+' − '+b,a-b)}],
+mul:['✖️','নামতা',()=>{const a=R(2,99),b=R(2,20);return near(a+' × '+b,a*b)}],
+dvd:['➗','ভাগের খেলা',()=>{const a=R(2,25),b=R(2,60);return near(a*b+' ÷ '+a,b)}],
+sqr:['🟥','বর্গ সংখ্যা',()=>{const a=R(2,30),b=R(1,40);return near(a+'² + '+b,a*a+b)}],
+pct:['💯','শতাংশ',()=>{const p=[5,10,15,20,25,30,40,50,60,75,80,90][rnd(12)],n=R(1,100)*20;return near(n+' এর '+p+'%',n*p/100)}],
+seq:['🔗','সংখ্যার ধারা',()=>{const a=R(1,100),d=R(2,15);return near([0,1,2,3].map(i=>a+i*d).join(', ')+', ?',a+4*d)}],
+bod:['🧮','সরল অঙ্ক',()=>{const a=R(2,20),b=R(2,12),c=R(2,12);return near(a+' + '+b+' × '+c,a+b*c)}],
+hcf:['🔢','গ.সা.গু',()=>{const g=R(2,20),a=g*R(2,12),b=g*R(2,12);return near(a+' ও '+b+' এর গ.সা.গু',gcd(a,b))}],
+prm:['🔐','মৌলিক সংখ্যা',()=>{const n=R(1,1100);let p=n+1;while(!isP(p))p++;const w=[];for(let i=p+1;w.length<5;i++)if(!isP(i))w.push(i);return[n+' এর পরের মৌলিক সংখ্যা কোনটি?',p,w]}],
+rom:['🏛️','রোমান সংখ্যা',()=>{const n=R(2,1200);return[roman(n)+' = ?',n,near('',n)[2]]}]};
+/* oe-no-repeat: দেখা প্রশ্ন মনে রাখে */
+const fresh=(k,gen)=>()=>{const K='oe_gz_seen_'+(me()?.id||'')+'_'+k;let s=[];try{s=JSON.parse(localStorage.getItem(K))||[]}catch{}
+ const seen=new Set(s);let q,h;for(let t=0;t<120;t++){q=gen(t);h=q[0]+(q[3]||'');if(!seen.has(h))break}
+ if(seen.has(h))s=s.slice(-200);s.push(h);try{localStorage.setItem(K,JSON.stringify(s.slice(-3000)))}catch{}return q};
+for(const[k,v]of Object.entries(MATH))G[k]=[v[0],v[1],quizRun(fresh(k,v[2]))];
+const LIST=[
+['bop','↔️','বিপরীত শব্দ','আলো=অন্ধকার|উঁচু=নিচু|আয়=ব্যয়|জয়=পরাজয়|সুখ=দুঃখ|নতুন=পুরাতন|সত্য=মিথ্যা|ধনী=দরিদ্র|আদি=অন্ত|উদয়=অস্ত|সরল=জটিল|লাভ=ক্ষতি'],
+['bsy','🟰','সমার্থক শব্দ','সূর্য=রবি|চাঁদ=শশী|জল=বারি|আগুন=অনল|আকাশ=গগন|পৃথিবী=ধরণী|বাতাস=পবন|পাহাড়=গিরি|নদী=তটিনী|ফুল=পুষ্প|বন=অরণ্য'],
+['opp','🔄','English Opposites','Hot=Cold|Big=Small|Early=Late|Rich=Poor|Strong=Weak|Happy=Sad|Open=Close|Hard=Soft|Accept=Reject|Ancient=Modern'],
+['plu','👥','Plural','Child=Children|Man=Men|Mouse=Mice|Foot=Feet|Tooth=Teeth|Leaf=Leaves|Box=Boxes|City=Cities|Goose=Geese|Knife=Knives'],
+['pst','⏪','Past Tense','Go=Went|Eat=Ate|See=Saw|Take=Took|Write=Wrote|Run=Ran|Buy=Bought|Teach=Taught|Sing=Sang|Fly=Flew'],
+['chm','⚗️','রাসায়নিক সংকেত','সোনা=Au|রুপা=Ag|লোহা=Fe|তামা=Cu|সোডিয়াম=Na|পটাশিয়াম=K|সিসা=Pb|পারদ=Hg|টিন=Sn|অক্সিজেন=O'],
+['unt','📏','SI একক','বল=নিউটন|শক্তি=জুল|ক্ষমতা=ওয়াট|চাপ=প্যাসকেল|তড়িৎ প্রবাহ=অ্যাম্পিয়ার|রোধ=ওহম|কম্পাঙ্ক=হার্টজ|তাপমাত্রা=কেলভিন|বিভব=ভোল্ট'],
+['vit','🥕','ভিটামিনের অভাব','ভিটামিন A=রাতকানা|ভিটামিন B1=বেরিবেরি|ভিটামিন C=স্কার্ভি|ভিটামিন D=রিকেট|ভিটামিন K=রক্ত জমাট না বাঁধা|আয়োডিন=গলগণ্ড|লোহা=রক্তাল্পতা'],
+['inv','💡','আবিষ্কারক','টেলিফোন=গ্রাহাম বেল|বৈদ্যুতিক বাল্ব=এডিসন|পেনিসিলিন=ফ্লেমিং|রেডিয়াম=মেরি কুরি|মাধ্যাকর্ষণ সূত্র=নিউটন|আপেক্ষিকতা=আইনস্টাইন|গুটিবসন্তের টিকা=জেনার|উড়োজাহাজ=রাইট ভাইরা'],
+['cap','🌐','দেশের রাজধানী','ভারত=নয়াদিল্লি|বাংলাদেশ=ঢাকা|নেপাল=কাঠমান্ডু|ভুটান=থিম্পু|জাপান=টোকিও|চীন=বেইজিং|ফ্রান্স=প্যারিস|রাশিয়া=মস্কো|মিশর=কায়রো|ইতালি=রোম'],
+['cur','💱','দেশের মুদ্রা','ভারত=রুপি|বাংলাদেশ=টাকা|জাপান=ইয়েন|চীন=ইউয়ান|আমেরিকা=ডলার|ব্রিটেন=পাউন্ড|রাশিয়া=রুবল|থাইল্যান্ড=বাত'],
+['yng','🐣','প্রাণীর ছানা (English)','Dog=Puppy|Cat=Kitten|Cow=Calf|Horse=Foal|Sheep=Lamb|Lion=Cub|Duck=Duckling|Frog=Tadpole|Goat=Kid'],
+['yr','📅','ইতিহাসের সাল','পলাশীর যুদ্ধ=1757|সিপাহি বিদ্রোহ=1857|বঙ্গভঙ্গ=1905|জালিয়ানওয়ালাবাগ=1919|ভারত ছাড়ো আন্দোলন=1942|ভারতের স্বাধীনতা=1947|ভারতের প্রজাতন্ত্র=1950|বক্সারের যুদ্ধ=1764'],
+['ful','💻','Computer Full Form','CPU=Central Processing Unit|RAM=Random Access Memory|ROM=Read Only Memory|USB=Universal Serial Bus|URL=Uniform Resource Locator|PDF=Portable Document Format|LAN=Local Area Network'],
+['bok','📚','কার লেখা বই','পথের পাঁচালী=বিভূতিভূষণ|গীতাঞ্জলি=রবীন্দ্রনাথ|অগ্নিবীণা=নজরুল|আনন্দমঠ=বঙ্কিমচন্দ্র|দেবদাস=শরৎচন্দ্র|মেঘনাদবধ কাব্য=মধুসূদন|আবোল তাবোল=সুকুমার রায়|রূপসী বাংলা=জীবনানন্দ']];
+const MORE={'bop': 'দিন=রাত|ভালো=মন্দ|বড়=ছোট|গরম=ঠান্ডা|আগে=পরে|উপর=নিচ|ভিতর=বাহির|হাসি=কান্না|শত্রু=মিত্র|জীবন=মরণ|আশা=নিরাশা|সাদা=কালো|কঠিন=সহজ|দূর=নিকট|শুরু=শেষ|লঘু=গুরু|স্বর্গ=নরক|পূর্ব=পশ্চিম|উত্তর=দক্ষিণ|জ্ঞানী=মূর্খ|স্বাধীন=পরাধীন|উন্নতি=অবনতি|আকাশ=পাতাল|অমৃত=গরল|প্রশংসা=নিন্দা|কৃত্রিম=স্বাভাবিক|প্রাচীন=আধুনিক|গ্রহণ=বর্জন|সবল=দুর্বল|তরল=কঠিন পদার্থ', 'opp': 'Up=Down|In=Out|Day=Night|Fast=Slow|Full=Empty|Clean=Dirty|Wet=Dry|Heavy=Light|Long=Short|Wide=Narrow|Thick=Thin|High=Low|Near=Far|First=Last|Love=Hate|Friend=Enemy|War=Peace|Win=Lose|Buy=Sell|Give=Take|Push=Pull|Come=Go|True=False|Brave=Cowardly|Wise=Foolish|Cheap=Expensive|Safe=Dangerous|Arrive=Depart|Increase=Decrease|Victory=Defeat', 'pst': 'Begin=Began|Break=Broke|Bring=Brought|Build=Built|Catch=Caught|Choose=Chose|Come=Came|Do=Did|Draw=Drew|Drink=Drank|Drive=Drove|Fall=Fell|Feel=Felt|Fight=Fought|Find=Found|Forget=Forgot|Get=Got|Give=Gave|Grow=Grew|Hear=Heard|Hold=Held|Keep=Kept|Know=Knew|Leave=Left|Lose=Lost|Make=Made|Meet=Met|Pay=Paid|Ride=Rode|Ring=Rang|Rise=Rose|Say=Said|Sell=Sold|Send=Sent|Sleep=Slept|Speak=Spoke|Stand=Stood|Swim=Swam|Tell=Told|Think=Thought|Throw=Threw|Wear=Wore|Win=Won', 'plu': 'Woman=Women|Person=People|Ox=Oxen|Wife=Wives|Life=Lives|Half=Halves|Wolf=Wolves|Baby=Babies|Lady=Ladies|Story=Stories|Potato=Potatoes|Tomato=Tomatoes|Hero=Heroes|Bus=Buses|Watch=Watches|Dish=Dishes|Boy=Boys|Day=Days|Crisis=Crises|Cactus=Cacti', 'cap': 'পাকিস্তান=ইসলামাবাদ|শ্রীলঙ্কা=শ্রী জয়াবর্ধনেপুরা কোট্টে|মায়ানমার=নেপিডো|আফগানিস্তান=কাবুল|থাইল্যান্ড=ব্যাংকক|ভিয়েতনাম=হ্যানয়|মালয়েশিয়া=কুয়ালালামপুর|দক্ষিণ কোরিয়া=সিউল|উত্তর কোরিয়া=পিয়ংইয়ং|ফিলিপাইন=ম্যানিলা|মঙ্গোলিয়া=উলানবাটোর|ইরান=তেহরান|ইরাক=বাগদাদ|সৌদি আরব=রিয়াদ|কাতার=দোহা|জর্ডান=আম্মান|লেবানন=বৈরুত|সিরিয়া=দামেস্ক|তুরস্ক=আঙ্কারা|জার্মানি=বার্লিন|ব্রিটেন=লন্ডন|স্পেন=মাদ্রিদ|পর্তুগাল=লিসবন|গ্রিস=এথেন্স|অস্ট্রিয়া=ভিয়েনা|পোল্যান্ড=ওয়ারশ|নরওয়ে=অসলো|সুইডেন=স্টকহোম|ফিনল্যান্ড=হেলসিঙ্কি|ডেনমার্ক=কোপেনহেগেন|নেদারল্যান্ডস=আমস্টারডাম|বেলজিয়াম=ব্রাসেলস|আয়ারল্যান্ড=ডাবলিন|হাঙ্গেরি=বুদাপেস্ট|ইউক্রেন=কিয়েভ|কানাডা=অটোয়া|আমেরিকা=ওয়াশিংটন ডিসি|মেক্সিকো=মেক্সিকো সিটি|কিউবা=হাভানা|পেরু=লিমা|চিলি=সান্তিয়াগো|আর্জেন্টিনা=বুয়েনস আইরেস|ব্রাজিল=ব্রাসিলিয়া|কলম্বিয়া=বোগোতা|কেনিয়া=নাইরোবি|ইথিওপিয়া=আদ্দিস আবাবা|ঘানা=আক্রা|অস্ট্রেলিয়া=ক্যানবেরা|নিউজিল্যান্ড=ওয়েলিংটন|ফিজি=সুভা', 'chm': 'হাইড্রোজেন=H|হিলিয়াম=He|লিথিয়াম=Li|বেরিলিয়াম=Be|বোরন=B|কার্বন=C|নাইট্রোজেন=N|ফ্লোরিন=F|নিয়ন=Ne|ম্যাগনেসিয়াম=Mg|অ্যালুমিনিয়াম=Al|সিলিকন=Si|ফসফরাস=P|সালফার=S|ক্লোরিন=Cl|আর্গন=Ar|ক্যালসিয়াম=Ca|টাইটানিয়াম=Ti|ক্রোমিয়াম=Cr|ম্যাঙ্গানিজ=Mn|কোবাল্ট=Co|নিকেল=Ni|দস্তা=Zn|আর্সেনিক=As|ব্রোমিন=Br|আয়োডিন=I|বেরিয়াম=Ba|প্লাটিনাম=Pt|ইউরেনিয়াম=U|রেডিয়াম=Ra'};
+for(const[k,i,t,d]of LIST){const f=(d+(MORE[k]?'|'+MORE[k]:'')).split('|').map(s=>s.split('=')),A=f.map(v=>v[1]),B=f.map(v=>v[0]);
+ const p=f.map(([q,a])=>[q,a,A]);if(k!=='cur'&&k!=='bok')f.forEach(([q,a])=>p.push(['“'+a+'” এর সাথে কোনটি মেলে?',q,B]));const pair=()=>{const bad=rnd(2),pick=[],used=new Set();for(const r of mix([...f])){if(!used.has(r[1])){used.add(r[1]);pick.push(r)}if(pick.length===4)break}
+  const o=pick.map(([a,v],j)=>{if((j===0)===!!bad){const w=f.filter(r=>r[1]!==v);v=w[rnd(w.length)][1]}return a+' – '+v});
+  return['কোন জোড়াটি '+(bad?'ভুল':'সঠিক')+'?',o[0],o.slice(1),[...o].sort().join()]};
+ G[k]=[i,t,quizRun(fresh(k,n=>n<60?p[rnd(p.length)]:pair()))]}
+const grid=(n,f,c='gz-four')=>el(Array.from({length:n},(_,i)=>btn(f(i),i)).join(''),c);
+const FACE=[['😀','😃'],['🐶','🐺'],['🍎','🍅'],['🌕','🌝'],['🐱','🐯'],['⭐','🌟']];
+Object.assign(G,{
+odd:['🕵️','আলাদা ইমোজি',quizRun(()=>{const p=mix(FACE[rnd(6)]),a=R(1,9),r=Array(9).fill(p[0]);r[a-1]=p[1];return[r.join(' ')+'<br>কত নম্বরেরটা আলাদা?',a,[1,2,3,4,5,6,7,8,9]]})],
+cnt:['🔭','ইমোজি গুনুন',quizRun(()=>{const n=R(6,18);return near('🎈'.repeat(n),n)})],
+emj:['🎬','ইমোজি ধাঁধা',quizRun(()=>{const p=[['🌧️🎀','রংধনু'],['🐝🏠','মৌচাক'],['📖🐛','বইপোকা'],['🌙💡','চাঁদের আলো'],['🔥🚒','দমকল'],['☀️🌻','সূর্যমুখী'],['🐘🚶','হাতির চাল']],v=p[rnd(p.length)];return[v[0],v[1],p.map(z=>z[1])]})],
+sch:['🔢','১ থেকে ২৫ খোঁজো',()=>{const a=mix(Array.from({length:25},(_,i)=>i+1)),t0=Date.now();let n=1;put('<p>১ থেকে ক্রমে চাপুন</p>'+el(a.map(v=>btn(v,v)).join(''),'gz-four'));tap((v,b)=>{if(+v!==n)return;b.classList.add('good');if(n++===25)end(Math.max(10,200-(Date.now()-t0)/500))})}],
+num:['🧠','সংখ্যা মনে রাখো',()=>{let l=3;const next=()=>{const s=Array.from({length:l},()=>rnd(10)).join('');$('#gz-body').onclick=null;put(`<p class="gz-big">${s}</p>`);later(()=>{put('<input id="gz-n" inputmode="numeric">'+btn('মিলিয়ে দেখুন','ok','gz-main'));tap(()=>{if($('#gz-n').value.trim()!==s)return end((l-3)*15,'সঠিক ছিল '+s);l++;next()})},800+l*400)};next()}],
+gus:['🎯','গোপন সংখ্যা',()=>{const a=R(1,100);let n=0;put('<p>১–১০০ এর মধ্যে সংখ্যাটা ধরুন</p><input id="gz-n" inputmode="numeric">'+btn('অনুমান','g','gz-main')+'<h3 id="gz-h"></h3>');tap(()=>{const v=+$('#gz-n').value;if(!v)return;n++;if(v===a)return end(Math.max(10,110-n*10),n+' বারে পেরেছেন');$('#gz-h').textContent=v+(v<a?' থেকে বড়':' থেকে ছোট');$('#gz-n').value=''})}],
+cup:['🥤','কাপের নিচে বল',()=>{let s=0,n=0;const next=()=>{if(n++===8)return end(s);const a=rnd(3);let busy=false;put(`<h3>বল কোথায়? (${n}/৮)</h3>`+grid(3,()=>'🥤','gz-three'));tap(i=>{if(busy)return;busy=true;document.querySelectorAll('.gz-three button')[a].textContent='⚽';if(+i===a)s+=15;later(next,900)})};next()}],
+lit:['💡','সব বাতি নেভাও',()=>{const g=Array(16).fill(0);let m=0;const t=i=>[i,i-4,i+4,i%4?i-1:-1,i%4<3?i+1:-1].forEach(j=>{if(j>=0&&j<16)g[j]^=1});for(let k=0;k<5;k++)t(rnd(16));if(!g.includes(1))t(5);const d=()=>put('<p>চাল: '+m+'</p>'+grid(16,i=>g[i]?'💡':'⚫'));d();tap(i=>{t(+i);m++;d();if(!g.includes(1))end(Math.max(20,150-m*5),'জিতেছেন')})}],
+nim:['🥢','শেষ কাঠি',()=>{let n=21,busy=false;const d=m=>put(`<h3>${'🥢'.repeat(n)}</h3><p>${m} শেষ কাঠি যে নেবে সে হারবে।</p>`+el([1,2,3].map(v=>btn(v+'টা নিন',v)).join(''),'gz-three'));d('আপনার পালা।');tap(v=>{if(busy||+v>n)return;n-=+v;if(!n)return end(0,'হেরে গেছেন');busy=true;d('কম্পিউটার ভাবছে…');later(()=>{const c=Math.min(n,(n-1)%4||R(1,3));n-=c;busy=false;if(!n)return end(80,'জিতেছেন');d('কম্পিউটার নিল '+c+'টা।')},900)})}],
+mine:['💣','মাইন খোঁজো',()=>{const M=new Set(mix([...Array(25).keys()]).slice(0,5));let o=0;put('<p>সংখ্যা = পাশের ঘরে কয়টা বোমা</p><div class="gz-col" style="grid-template-columns:repeat(5,1fr)">'+Array.from({length:25},(_,i)=>btn('❔',i)).join('')+'</div>');tap((v,b)=>{const i=+v;if(b.textContent!=='❔')return;if(M.has(i))return end(o*5,'💥 বোমা!');let c=0;for(const j of M)if(Math.abs(j%5-i%5)<2&&Math.abs((j/5|0)-(i/5|0))<2)c++;b.textContent=c;if(++o===20)end(150,'জিতেছেন')})}],
+hilo:['🃏','বড় না ছোট',()=>{let a=R(1,13),s=0;const d=()=>put(`<p class="gz-big">${a}</p><p>পরের সংখ্যা (১–১৩) বড় না ছোট? স্কোর ${s}</p>`+el(btn('⬆️ বড়',1)+btn('⬇️ ছোট',0),'gz-two'));d();tap(v=>{let b=a;while(b===a)b=R(1,13);if((b>a)!==!!+v)return end(s,'পরেরটা ছিল '+b);a=b;s+=10;d()})}],
+fast:['👆','দ্রুত ট্যাপ',()=>{let s=0,on=false;put('<p>১০ সেকেন্ডে যত পারেন চাপুন</p>'+btn('চাপুন!','t','gz-pad'));tap(()=>{if(!on){on=true;later(()=>end(s),10000)}$('.gz-pad').textContent=++s})}]
+});
+const NEWE=[...Object.keys(MATH),...LIST.map(v=>v[0])];
+function cats(){const k=Object.keys(G),old=['words','geo','mathrush','simon','tf','map','spell','scramble','pairs','timeline','hangman'];const e=uniq([...k.slice(1,7),...old,...NEWE]).filter(v=>G[v]);return{e,f:k.filter(v=>!e.includes(v))}}
+function showCat(c){stop();gzCat=c;cur='cat';$('#gz-title').textContent=c==='e'?'📚 শিক্ষামূলক গেম':'🎉 মজার গেম';const p=mine();
+ put(el(cats()[c].map((k,i)=>`<button type="button" data-i="${k}" class="gz-card" style="--h:${(i*67+200)%360}"><b>${G[k][0]}</b><br>${G[k][1]}<small>সেরা ${p.hi[k]||0}</small></button>`).join(''),'gz-two'));tap(start);$('#gz').scrollTop=0}
+
 const RG={
   ttt:'❌ Tic Tac Toe',
   'quiz:gk':'🌍 GK লড়াই',
@@ -14848,6 +14881,8 @@ const RG={
   picture:'🖼️ ছবি চেনার লড়াই',
   diff:'👀 পার্থক্য খোঁজার রেস'
 };
+/* সব গেমেই বন্ধুর সাথে রুম */
+setTimeout(()=>{for(const k in G)if(k!=='quiz'&&!Q[k])RG[k]||=G[k][0]+' '+G[k][1]+' রেস'});
 let roomGame='',liveMyScore=0,sfxOn=localStorage.getItem('oe_gz_sfx')!=='0',actx=null;
 function sfx(type='tap'){
   if(!sfxOn)return;
@@ -15024,8 +15059,8 @@ function play(r){
   if(G[r.game]){runRaw(r.game);cur='room';room=gCode}
   poll(async g=>{if(g!==timers)return false;const s=await sync(gCode,liveMyScore);if(s)showVsHud(s.other||friend,liveMyScore,s.theirs,s.status)},2000);
 }
-function board(r){const draw=s=>{put(el(s.status==='done'?(s.winner===2?'ড্র!':s.winner===s.you?'🏆 আপনি জিতলেন':'আপনি হেরেছেন'):s.turn===s.you?'👉 আপনার পালা':'বন্ধুর পালা…','gz-hero')+el([...s.board].map((c,i)=>btn(c==='_'?'':c,i)).join(''),'gz-three')+(s.status==='done'?btn('রুমে ফিরুন','b','gz-main'):''));
-    tap(async i=>{if(i==='b')return lobby('create');try{draw(await rpc('gz_room_move',{p_code:s.code,p_cell:+i}))}catch{bad()}})};
+function board(r){const draw=s=>{put(el(s.status==='done'?(s.winner===2?'ড্র!':s.winner===s.you?'🏆 আপনি জিতলেন':'আপনি হেরেছেন'):s.turn===s.you?'👉 আপনার পালা':'বন্ধুর পালা…','gz-hero')+el([...s.board].map((c,i)=>btn(c==='_'?'':c,i)).join(''),'gz-three')+(s.status==='done'?btn('🔁 রিম্যাচ','re','gz-main')+btn('রুমে ফিরুন','b'):''));const rm=s.status==='done'?rematch(s.code):null;
+    tap(async i=>{if(i==='re')return rm?.go();if(i==='b')return lobby('create');try{draw(await rpc('gz_room_move',{p_code:s.code,p_cell:+i}))}catch{bad()}})};
   let last=r.board+r.status;draw(r);poll(async g=>{const s=await sync(r.code);if(g!==timers)return false;if(s&&s.board+s.status!==last){last=s.board+s.status;draw(s)}return s?.status!=='done'})}
 end=function(score,msg){
   if(!room){if(score>=40){sfx('win');confetti()}return oEnd(score,msg)}
@@ -15040,15 +15075,12 @@ end=function(score,msg){
       `<p class="gz-big">${score} : ${s?.theirs??'…'}</p>`+
       (msg?`<p class="gz-hint">${x(msg)}</p>`:''),
       'gz-hero')+
-      btn('🔁 একই গেম আবার খেলুন (রিম্যাচ)','re','gz-main')+
+      btn(rm.lab(),'re','gz-main')+
       '<div style="height:8px"></div>'+
       btn('🏠 নতুন রুম / লবি','b'));
   };
-  show();
-  tap(async a=>{
-    if(a==='re'&&gKey){try{wait(await createRoom(gKey,''))}catch(e){bad(e)}return}
-    lobby('create');
-  });
+  const rm=rematch(c);show();
+  tap(a=>a==='re'?rm.go():lobby('create'));
   const go=async g=>{const s=await sync(c,score,true);if(g!==timers)return false;show(s);return s?.status!=='done'};
   go(timers).catch(()=>{});poll(go,1800);
 };
@@ -15540,6 +15572,293 @@ async function checkInvite(){
   }catch{}finally{checking=false}
 }
 setInterval(checkInvite,4000);setTimeout(checkInvite,800);
+// ===== v3: সার্ভারের সেট, রিম্যাচ, অনলাইন RPS =====
+let roomQ=null;
+
+/* oe-local-sets: ৩০+ সেট, সেটের মধ্যে প্রশ্ন রিপিট নেই */
+let BANK=null;
+const CC='AF004Kabul|AL008Tirana|DZ012Algiers|AD020Andorra la Vella|AO024Luanda|AG028St. John’s|AR032Buenos Aires|AM051Yerevan|AU036Canberra|AT040Vienna|AZ031Baku|BS044Nassau|BH048Manama|BD050Dhaka|BB052Bridgetown|BY112Minsk|BE056Brussels|BZ084Belmopan|BJ204|BT064Thimphu|BO068|BA070Sarajevo|BW072Gaborone|BR076Brasília|BN096Bandar Seri Begawan|BG100Sofia|BF854Ouagadougou|BI108Gitega|CV132Praia|KH116Phnom Penh|CM120Yaoundé|CA124Ottawa|CF140Bangui|TD148N’Djamena|CL152Santiago|CN156Beijing|CO170Bogotá|KM174Moroni|CG178Brazzaville|CD180Kinshasa|CR188San José|HR191Zagreb|CU192Havana|CY196Nicosia|CZ203Prague|DK208Copenhagen|DJ262Djibouti|DM212Roseau|DO214Santo Domingo|EC218Quito|EG818Cairo|SV222San Salvador|GQ226|ER232Asmara|EE233Tallinn|SZ748|ET231Addis Ababa|FJ242Suva|FI246Helsinki|FR250Paris|GA266Libreville|GM270Banjul|GE268Tbilisi|DE276Berlin|GH288Accra|GR300Athens|GD308St. George’s|GT320Guatemala City|GN324Conakry|GW624Bissau|GY328Georgetown|HT332Port-au-Prince|HN340Tegucigalpa|HU348Budapest|IS352Reykjavík|IN356New Delhi|ID360|IR364Tehran|IQ368Baghdad|IE372Dublin|IT380Rome|CI384Yamoussoukro|JM388Kingston|JP392Tokyo|JO400Amman|KZ398Astana|KE404Nairobi|KI296Tarawa|KW414Kuwait City|KG417Bishkek|LA418Vientiane|LV428Riga|LB422Beirut|LS426Maseru|LR430Monrovia|LY434Tripoli|LI438Vaduz|LT440Vilnius|LU442Luxembourg|MG450Antananarivo|MW454Lilongwe|MY458Kuala Lumpur|MV462Malé|ML466Bamako|MT470Valletta|MH584Majuro|MR478Nouakchott|MU480Port Louis|MX484Mexico City|FM583Palikir|MD498Chișinău|MC492Monaco|MN496Ulaanbaatar|ME499Podgorica|MA504Rabat|MZ508Maputo|MM104Naypyidaw|NA516Windhoek|NR520|NP524Kathmandu|NL528Amsterdam|NZ554Wellington|NI558Managua|NE562Niamey|NG566Abuja|KP408Pyongyang|MK807Skopje|NO578Oslo|OM512Muscat|PK586Islamabad|PW585Ngerulmud|PA591Panama City|PG598Port Moresby|PY600Asunción|PE604Lima|PH608Manila|PL616Warsaw|PT620Lisbon|QA634Doha|RO642Bucharest|RU643Moscow|RW646Kigali|KN659Basseterre|LC662Castries|VC670Kingstown|WS882Apia|SM674San Marino|ST678São Tomé|SA682Riyadh|SN686Dakar|RS688Belgrade|SC690Victoria|SL694Freetown|SG702Singapore|SK703Bratislava|SI705Ljubljana|SB090Honiara|SO706Mogadishu|ZA710|KR410Seoul|SS728Juba|ES724Madrid|LK144|SD729Khartoum|SR740Paramaribo|SE752Stockholm|CH756Bern|SY760Damascus|TJ762Dushanbe|TZ834|TH764Bangkok|TL626Dili|TG768Lomé|TO776Nukuʻalofa|TT780Port of Spain|TN788Tunis|TR792Ankara|TM795Ashgabat|TV798Funafuti|UG800Kampala|UA804Kyiv|AE784Abu Dhabi|GB826London|US840Washington, D.C.|UY858Montevideo|UZ860Tashkent|VU548Port Vila|VE862Caracas|VN704Hanoi|YE887Sanaa|ZM894Lusaka|ZW716Harare';
+const TINY='AD AG BH BB KM CV DM FM GD KI LI MV MH MT MU MC NR PW KN LC VC WS SM ST SC SG TO TV';
+const ST='অন্ধ্রপ্রদেশ:অমরাবতী,অরুণাচল প্রদেশ:ইটানগর,অসম:দিসপুর,বিহার:পাটনা,ছত্তিশগড়:রায়পুর,গোয়া:পানাজি,গুজরাট:গান্ধীনগর,হরিয়ানা:চণ্ডীগড়,হিমাচল প্রদেশ:সিমলা,ঝাড়খণ্ড:রাঁচি,কর্ণাটক:বেঙ্গালুরু,কেরল:তিরুবনন্তপুরম,মধ্যপ্রদেশ:ভোপাল,মহারাষ্ট্র:মুম্বই,মণিপুর:ইম্ফল,মেঘালয়:শিলং,মিজোরাম:আইজল,নাগাল্যান্ড:কোহিমা,ওড়িশা:ভুবনেশ্বর,পাঞ্জাব:চণ্ডীগড়,রাজস্থান:জয়পুর,সিকিম:গ্যাংটক,তামিলনাড়ু:চেন্নাই,তেলেঙ্গানা:হায়দরাবাদ,ত্রিপুরা:আগরতলা,উত্তরপ্রদেশ:লখনউ,উত্তরাখণ্ড:দেরাদুন,পশ্চিমবঙ্গ:কলকাতা,আন্দামান ও নিকোবর:শ্রী বিজয় পুরম,দাদরা নগর হাভেলি ও দমন দিউ:দমন,দিল্লি:নয়াদিল্লি,জম্মু ও কাশ্মীর:শ্রীনগর (গ্রীষ্মকালীন),লাদাখ:লেহ,লাক্ষাদ্বীপ:কাভারাত্তি,পুদুচেরি:পুদুচেরি';
+const PARK='Kaziranga2,Manas2,Dibru-Saikhowa2,Namdapha1,Valmiki3,Indravati4,Kanger Valley4,Mollem5,Gir6,Velavadar Blackbuck6,Sultanpur7,Great Himalayan8,Pin Valley8,Betla9,Dalma9,Bandipur10,Nagarhole10,Kudremukh10,Periyar11,Silent Valley11,Eravikulam11,Kanha12,Bandhavgarh12,Satpura12,Tadoba13,Sanjay Gandhi13,Navegaon13,Keibul Lamjao14,Nokrek15,Murlen16,Phawngpui16,Intanki17,Simlipal18,Bhitarkanika18,Ranthambore20,Sariska20,Keoladeo20,Khangchendzonga21,Mudumalai22,Guindy22,Mrugavani23,Sepahijala24,Dudhwa25,Jim Corbett26,Rajaji26,Nanda Devi26,Sundarban27,Buxa27,Gorumara27,Neora Valley27,Jaldapara27,Dachigam32,Hemis33';
+const DANCE='Bharatanatyam22,Kathakali11,Mohiniyattam11,Kuchipudi0,Odissi18,Sattriya2,Bihu2,Garba6,Bhangra19,Ghoomar20,Lavani13,Yakshagana10,Cheraw16,Rouf32,Kalbelia20,Hojagiri24';
+const PLACE='Taj Mahal25,Konark সূর্য মন্দির18,Hampi10,Ajanta গুহা13,Charminar23,Golden Temple19,Hawa Mahal20,Rani ki Vav6,Nalanda3,Sanchi স্তূপ12,Mahabalipuram22,Gateway of India13,Victoria Memorial27,Qutub Minar31,Basilica of Bom Jesus5,Ujjayanta Palace24,কামাখ্যা মন্দির2,Tawang Monastery1,Rumtek Monastery21,Badrinath26,Chitrakote জলপ্রপাত4,Hundru জলপ্রপাত9,Loktak হ্রদ14,Hirakud বাঁধ18,Tehri বাঁধ26,Dal হ্রদ32,Pangong হ্রদ33,Chilika হ্রদ18,Wular হ্রদ32,Sambhar হ্রদ20,Umiam হ্রদ15,Kangra দুর্গ8,Brahma Sarovar7,Khajuraho12';
+const ART='14 আইনের চোখে সমতা,17 অস্পৃশ্যতা বিলোপ,19 বাকস্বাধীনতা,21 জীবনের অধিকার,21A শিক্ষার অধিকার,32 সাংবিধানিক প্রতিকার,40 গ্রাম পঞ্চায়েত,44 অভিন্ন দেওয়ানি বিধি,51A মৌলিক কর্তব্য,52 রাষ্ট্রপতির পদ,63 উপরাষ্ট্রপতির পদ,72 রাষ্ট্রপতির ক্ষমাদান,76 অ্যাটর্নি জেনারেল,110 অর্থ বিল,112 বার্ষিক বাজেট,124 সুপ্রিম কোর্ট,280 অর্থ কমিশন,324 নির্বাচন কমিশন,352 জাতীয় জরুরি অবস্থা,356 রাষ্ট্রপতি শাসন,360 আর্থিক জরুরি অবস্থা,368 সংবিধান সংশোধন';
+const EL='H Hydrogen,He Helium,Li Lithium,Be Beryllium,B Boron,C Carbon,N Nitrogen,O Oxygen,F Fluorine,Ne Neon,Na Sodium,Mg Magnesium,Al Aluminium,Si Silicon,P Phosphorus,S Sulfur,Cl Chlorine,Ar Argon,K Potassium,Ca Calcium,Sc Scandium,Ti Titanium,V Vanadium,Cr Chromium,Mn Manganese,Fe Iron,Co Cobalt,Ni Nickel,Cu Copper,Zn Zinc,Ga Gallium,Ge Germanium,As Arsenic,Se Selenium,Br Bromine,Kr Krypton,Rb Rubidium,Sr Strontium,Y Yttrium,Zr Zirconium,Nb Niobium,Mo Molybdenum,Tc Technetium,Ru Ruthenium,Rh Rhodium,Pd Palladium,Ag Silver,Cd Cadmium,In Indium,Sn Tin,Sb Antimony,Te Tellurium,I Iodine,Xe Xenon,Cs Caesium,Ba Barium,La Lanthanum,Ce Cerium,Pr Praseodymium,Nd Neodymium,Pm Promethium,Sm Samarium,Eu Europium,Gd Gadolinium,Tb Terbium,Dy Dysprosium,Ho Holmium,Er Erbium,Tm Thulium,Yb Ytterbium,Lu Lutetium,Hf Hafnium,Ta Tantalum,W Tungsten,Re Rhenium,Os Osmium,Ir Iridium,Pt Platinum,Au Gold,Hg Mercury,Tl Thallium,Pb Lead,Bi Bismuth,Po Polonium,At Astatine,Rn Radon';
+const ANT='hot cold,big small,tall short,fast slow,happy sad,rich poor,old new,young elderly,hard soft,light heavy,day night,open close,early late,strong weak,high low,full empty,clean dirty,wet dry,thick thin,wide narrow,deep shallow,long brief,good bad,true false,right wrong,friend enemy,love hate,war peace,buy sell,give take,come go,push pull,rise fall,win lose,begin end,arrive depart,accept reject,admit deny,allow forbid,attack defend,build destroy,increase decrease,include exclude,import export,inside outside,above below,before after,near far,left straight,north south,east west,up down,front back,male female,king subject,master servant,hero villain,victory defeat,success failure,profit loss,income expense,gain forfeit,birth death,life afterlife,summer winter,sunrise sunset,dawn dusk,ancient modern,brave cowardly,calm stormy,cheap costly,clever foolish,wise unwise,kind cruel,polite rude,proud humble,honest corrupt,loyal disloyal,safe risky,easy difficult,simple complex,smooth rough,sharp blunt,sweet bitter,loud quiet,bright dim,dark fair,beautiful ugly,healthy sick,alive dead,awake asleep,busy idle,active passive,positive negative,major minor,maximum minimum,superior inferior,senior junior,public private,urban rural,native foreign,natural artificial,real imaginary,rare common,same different,single married,solid liquid,present absent,forward backward,ascend descend,expand contract,attract repel,create abolish,praise blame,reward punish,remember forget,question answer,borrow lend,laugh weep,sink float,unite divide,add subtract,multiply share,agree refuse,hide reveal,lead follow,save waste,sow reap,freeze melt,advance retreat,appear vanish,approve condemn,bless curse,bold timid,broad slender,certain doubtful,freedom slavery,generous stingy,genuine fake,giant dwarf,gloomy cheerful,guilty innocent,harmony discord,hope despair,humane brutal,joy sorrow,knowledge ignorance,lazy diligent,liberal strict,mature childish,optimist pessimist,permanent temporary,plenty scarcity,sacred profane,tame wild,tight loose,transparent opaque,vertical level,visible hidden,voluntary forced';
+/* oe-extra-bank */
+const XG=['জাতীয় প্রতীক: |পশু:বাঘ,পাখি:ময়ূর,ফুল:পদ্ম,ফল:আম,গাছ:বট,নদী:গঙ্গা,জলজ প্রাণী:গাঙ্গেয় ডলফিন,ঐতিহ্যবাহী পশু:হাতি',
+'কোন নদীর তীরে: |আগ্রা:যমুনা,বারাণসী:গঙ্গা,আহমেদাবাদ:সবরমতী,হায়দ্রাবাদ:মুসী,লখনউ:গোমতী,সুরাট:তাপ্তী,কটক:মহানদী,গুয়াহাটি:ব্রহ্মপুত্র,শ্রীনগর:ঝিলম,নাসিক:গোদাবরী,বিজয়ওয়াড়া:কৃষ্ণা,জবলপুর:নর্মদা,তিরুচিরাপল্লী:কাবেরী,কোটা:চম্বল',
+'ভারতের প্রথম কে: |রাষ্ট্রপতি:রাজেন্দ্র প্রসাদ,প্রধানমন্ত্রী:জওহরলাল নেহরু,উপরাষ্ট্রপতি:সর্বপল্লী রাধাকৃষ্ণন,মহিলা প্রধানমন্ত্রী:ইন্দিরা গান্ধী,মহিলা রাষ্ট্রপতি:প্রতিভা পাটিল,মহিলা রাজ্যপাল:সরোজিনী নাইডু,মহাকাশচারী:রাকেশ শর্মা,নোবেলজয়ী:রবীন্দ্রনাথ ঠাকুর,স্বরাষ্ট্রমন্ত্রী:বল্লভভাই প্যাটেল,শিক্ষামন্ত্রী:আবুল কালাম আজাদ,আইনমন্ত্রী:বি. আর. আম্বেদকর',
+'কোন দিবস পালিত হয়: |১২ জানুয়ারি:যুব দিবস,২৬ জানুয়ারি:প্রজাতন্ত্র দিবস,২৮ ফেব্রুয়ারি:বিজ্ঞান দিবস,৮ মার্চ:নারী দিবস,২২ মার্চ:জল দিবস,৭ এপ্রিল:স্বাস্থ্য দিবস,২২ এপ্রিল:ধরিত্রী দিবস,৫ জুন:পরিবেশ দিবস,২১ জুন:যোগ দিবস,২৯ আগস্ট:ক্রীড়া দিবস,৫ সেপ্টেম্বর:শিক্ষক দিবস,১৪ সেপ্টেম্বর:হিন্দি দিবস,২ অক্টোবর:গান্ধী জয়ন্তী,১৪ নভেম্বর:শিশু দিবস,২৬ নভেম্বর:সংবিধান দিবস,১ ডিসেম্বর:এইডস দিবস'];
+const XS=['কোন রাশির SI একক কী: |দৈর্ঘ্য:মিটার,ভর:কিলোগ্রাম,সময়:সেকেন্ড,বল:নিউটন,শক্তি:জুল,ক্ষমতা:ওয়াট,চাপ:প্যাসকেল,তড়িৎ প্রবাহ:অ্যাম্পিয়ার,বিভব পার্থক্য:ভোল্ট,রোধ:ওহম,কম্পাঙ্ক:হার্টজ,তাপমাত্রা:কেলভিন,আধান:কুলম্ব,দীপন প্রাবল্য:ক্যান্ডেলা,পদার্থের পরিমাণ:মোল',
+'এই যন্ত্রে কী মাপে: |থার্মোমিটার:উষ্ণতা,ব্যারোমিটার:বায়ুচাপ,হাইগ্রোমিটার:আর্দ্রতা,অ্যানিমোমিটার:বায়ুর বেগ,অ্যামিটার:তড়িৎ প্রবাহ,ভোল্টমিটার:বিভব পার্থক্য,ল্যাক্টোমিটার:দুধের বিশুদ্ধতা,সিসমোগ্রাফ:ভূকম্পন,ওডোমিটার:অতিক্রান্ত দূরত্ব,স্পিডোমিটার:দ্রুতি,রেইন গেজ:বৃষ্টিপাত,অলটিমিটার:উচ্চতা',
+'কোন ভিটামিনের অভাবে হয়: |রাতকানা:ভিটামিন A,বেরিবেরি:ভিটামিন B1,পেলেগ্রা:ভিটামিন B3,স্কার্ভি:ভিটামিন C,রিকেট:ভিটামিন D,রক্ত জমাট বাঁধতে দেরি:ভিটামিন K',
+'রাসায়নিক সংকেত কী: |জল:H₂O,কার্বন ডাই-অক্সাইড:CO₂,খাবার লবণ:NaCl,বেকিং সোডা:NaHCO₃,চুনাপাথর:CaCO₃,অ্যামোনিয়া:NH₃,মিথেন:CH₄,ওজোন:O₃,সালফিউরিক অ্যাসিড:H₂SO₄,হাইড্রোক্লোরিক অ্যাসিড:HCl,গ্লুকোজ:C₆H₁₂O₆,কাপড় কাচার সোডা:Na₂CO₃',
+'মানবদেহে: |সবচেয়ে বড় অঙ্গ:ত্বক,সবচেয়ে বড় গ্রন্থি:যকৃৎ,রক্ত পাম্প করে:হৃৎপিণ্ড,রক্ত পরিস্রুত করে:বৃক্ক,ইনসুলিন তৈরি করে:অগ্ন্যাশয়,গ্যাস বিনিময় করে:ফুসফুস'];
+const XE='happy glad,big large,begin start,quick rapid,brave bold,smart clever,angry furious,calm serene,rich wealthy,end finish,help assist,buy purchase,choose select,answer reply,hide conceal,shout yell,tired weary,scared afraid,strange odd,famous renowned,correct accurate,difficult arduous,easy simple,silent quiet,tiny minute,huge enormous,old ancient,new novel,danger peril,gift present,error mistake,wish desire,build construct,destroy demolish,enough sufficient,honest truthful,lazy idle,neat tidy,polite courteous,cruel brutal,increase augment,reduce diminish,allow permit,forbid prohibit';
+const XW='apple,banana,mango,orange,grape,tiger,zebra,monkey,rabbit,horse,school,pencil,eraser,teacher,student,river,ocean,forest,desert,island,planet,rocket,window,garden,flower,butter,cheese,bread,doctor,farmer,pilot,singer,dancer,winter,summer,spring,autumn,morning,evening,market,temple,bridge,village,city,camera,guitar,violin,pillow,blanket,candle,mirror,ladder,bucket,hammer,needle';
+function buildBank(){
+ const split=s=>s.split(','),st=split(ST).map(s=>s.split(':'));
+ const nm=new Intl.DisplayNames(['bn'],{type:'region'});
+ const C=CC.split('|').map(s=>({cc:s.slice(0,2),id:s.slice(2,5),cap:s.slice(5),name:nm.of(s.slice(0,2))}));
+ const flagE=c=>String.fromCodePoint(...[...c].map(h=>127397+h.charCodeAt(0)));
+ const make=(rows,all)=>rows.map(([q,a],i)=>[q,a,...seededMix([...new Set(all||rows.map(r=>r[1]))].filter(v=>v!==a),q+i).slice(0,3)].join('|'));
+ const sn=st.map(s=>s[0]);
+ const bySt=(list,f)=>make(split(list).map(s=>{const [,n,i]=s.match(/^(.*?)(\d+)$/);return[f(n),sn[+i]]}),sn);
+ const el=split(EL).map(s=>s.split(' '));
+ const words=split(ANT).map(s=>s.split(' '));
+ const num=(q,a,k)=>[q,a,a+1+k%3,Math.max(0,a-2-k%4),a+10].join('|');
+ const range=n=>[...Array(n).keys()];
+  const pairs=g=>g.flatMap(s=>{const[h,b]=s.split('|'),r=split(b).map(v=>v.split(':'));return make(r.map(([q,a])=>[h+q+'?',a]))});
+ const D=['রবি','সোম','মঙ্গল','বুধ','বৃহস্পতি','শুক্র','শনি'];
+ const puzzle=i=>{const k=i/5|0,t=i%5;
+  if(t===0){const a=2+k,d=3+k%7,q=[0,1,2,3].map(j=>a+j*d);return num(`পরের সংখ্যা কত? ${q.join(', ')}, ?`,a+4*d,k)}
+  if(t===1){const a=6+k,d=2+k%7,y=3+k%5;return num(`রিয়ার বয়স ${a}। দাদা ${d} বছরের বড়। ${y} বছর পরে দুজনের বয়সের যোগফল কত?`,2*a+d+2*y,k)}
+  if(t===2){const n=10+k*3,f=k%7,r=(f+n)%7;return[`আজ ${D[f]}বার হলে ${n} দিন পরে কী বার?`,D[r]+'বার',...[1,3,5].map(j=>D[(r+j)%7]+'বার')].join('|')}
+  if(t===3){const h=5+k,c=2+k%9;return num(`খামারে ${h}টি মুরগি ও ${c}টি গরু আছে। মোট কটি পা?`,2*h+4*c,k)}
+  const st=k%13,g=1+(k/13|0),L=n=>String.fromCharCode(65+n%26);return[`পরের অক্ষর কী? ${[0,1,2,3].map(j=>L(st+j*g)).join(', ')}, ?`,L(st+4*g),L(st+4*g+1),L(st+4*g+25),L(st+4*g+2)].join('|')};
+ const facts=[...st.filter((s,i)=>i!==29&&i!==35).map(s=>['-এর রাজধানী ',...s,'st']),...C.filter(c=>c.cap&&c.cc!=='SG'&&c.cc!=='MC').map(c=>['-এর রাজধানী ',c.name,c.cap,'c']),...el.map(e=>[' মৌলের চিহ্ন ',e[1],e[0],'e'])];
+ const truth=seededMix(facts,'oe-facts').slice(0,300).map(([m,q,a],i,l)=>{const ok=i*7%5<2,kind=l[i][3],other=facts.filter(f=>f[3]===kind&&f[2]!==a),v=ok?a:other[i*13%other.length][2];return`${q}${m}${v}|${ok?'সঠিক|ভুল':'ভুল|সঠিক'}`});
+ const B={
+  gk:[...make(st.filter((s,i)=>i!==29&&i!==35).map(s=>[s[0]+'-এর রাজধানী কী?',s[1]])),
+      ...bySt(PARK,n=>n+' (জাতীয় উদ্যান/অভয়ারণ্য) কোথায়?'),...bySt(DANCE,n=>n+' নৃত্য কোন রাজ্য/অঞ্চলের?'),...bySt(PLACE,n=>n+' কোথায় অবস্থিত?'),
+      ...make(split(ART).map(s=>{const i=s.indexOf(' ');return['সংবিধানের কোন ধারা: '+s.slice(i+1)+'?',s.slice(0,i)]})),...pairs(XG)],
+  sci:[...make(el.map(e=>[`“${e[0]}” কোন মৌলের চিহ্ন?`,e[1]])),...el.map((e,i)=>num(`${e[1]}-এর পারমাণবিক সংখ্যা কত?`,i+1,i)),...pairs(XS)],
+  eng:[...make(words.map(w=>[`Opposite of “${w[0]}”?`,w[1]])),...make(split(XE).map(v=>v.split(' ')).map(w=>[`Synonym of “${w[0]}”?`,w[1]]))],
+  flag:make(C.map(c=>[flagE(c.cc),c.name])),
+  capital:make(C.filter(c=>c.cap&&c.cc!=='SG'&&c.cc!=='MC').map(c=>[c.name+'-এর রাজধানী কী?',c.cap])),
+  map:make(C.filter(c=>!TINY.includes(c.cc)).map(c=>[c.id,c.name])),
+  words:[...new Set([...words.map(w=>w[0]),...split(XW)].map(w=>w.toUpperCase()))].filter(w=>w.length>2&&w.length<9),
+  brain:range(1200).map(puzzle),
+  math:range(1200).map(i=>{const k=i/4|0,t=i%4,a=41+k%20,b=3+(k/20|0);
+   return t===0?num(`${123+k} + ${47+k*7%50} = ?`,170+k+k*7%50,k):t===1?num(`${500+k*3} − ${68+k%90} = ?`,432+k*3-k%90,k):t===2?num(`${a} × ${b} = ?`,a*b,k):num(`${a*b} ÷ ${b} = ?`,a,k)}),
+  mathrush:range(1200).map(i=>{const k=i>>1,a=13+k%20,b=2+(k/20|0);return i%2?num(`${a*b} ÷ ${b}`,a,k):num(`${a} × ${b}`,a*b,k)}),
+  tf:truth.concat(range(1000).map(i=>{const a=14+i,b=3+i*3%29,m=i%3===0,r=m?a*b:a+b,ok=i*7%5<2,v=ok?r:r+(i%2?2:-1)*(m?b:1);return`${a} ${m?'×':'+'} ${b} = ${v}|${ok?'সঠিক|ভুল':'ভুল|সঠিক'}`}))
+ };
+ const rows=list=>list.map(v=>[v[0],v[1]]);
+ const stn=(list)=>split(list).map(v=>{const [,n,i]=v.match(/^(.*?)(\d+)$/);return[n,sn[+i]]});
+ const grp=g=>g.map(v=>{const[h,b]=v.split('|');return[h.replace(': ',''),split(b).map(z=>z.split(':'))]});
+ const cap=C.filter(c=>c.cap&&c.cc!=='SG'&&c.cc!=='MC');
+ /* একই তথ্য থেকে নতুন জোড়া-বাছাই প্রশ্ন, যতক্ষণ না target পূর্ণ হয় */
+ const fill=(base,groups,target=1200)=>{let z=7;const R=n=>(z=(z*48271)%2147483647)%n,seen=new Set(base),out=[...base];
+  for(let i=0,t=0;out.length<target&&t<target*20;t++){const[h,g]=groups[i%groups.length],wrong=(i/groups.length|0)%2,pick=[];
+   while(pick.length<4){const r=g[R(g.length)];if(!pick.includes(r))pick.push(r)}
+   const o=pick.map(([a,v],j)=>{if((j===0)===!!wrong){const alt=g.filter(r=>r[1]!==v);v=alt[R(alt.length)][1]}return`${a} – ${v}`});
+   const q=[`${h}: কোন জোড়াটি ${wrong?'ভুল':'সঠিক'}?`,...o].join('|');if(!seen.has(q)){seen.add(q);out.push(q);i++}}
+  return out};
+ B.gk=fill(B.gk,[['রাজ্য ও রাজধানী',rows(st.filter((v,i)=>i!==29&&i!==35))],['উদ্যান ও রাজ্য',stn(PARK)],['নৃত্য ও রাজ্য',stn(DANCE)],['স্থান ও রাজ্য',stn(PLACE)],['ধারা ও বিষয়',split(ART).map(v=>{const i=v.indexOf(' ');return[v.slice(0,i),v.slice(i+1)]})],...grp(XG)]);
+ B.sci=fill(B.sci,[['মৌল ও চিহ্ন',el.map(e=>[e[1],e[0]])],['মৌল ও পারমাণবিক সংখ্যা',el.map((e,i)=>[e[1],i+1])],...grp(XS)]);
+ B.capital=fill(B.capital,[['দেশ ও রাজধানী',cap.map(c=>[c.name,c.cap])]]);
+ B.flag=fill(B.flag,[['পতাকা ও দেশ',C.map(c=>[flagE(c.cc),c.name])]]);
+ const W=B.words.map(w=>w.toLowerCase()).concat(split(XE).flatMap(v=>v.split(' ')));
+ const U=[...new Set(W)];
+ for(let i=0;B.eng.length<1200;i++){const w=U[i%U.length],n=[...w].filter(c=>'aeiou'.includes(c)).length;
+  if(i<U.length)B.eng.push([`How many vowels are in “${w}”?`,n,n+1,n+2,n?n-1:n+3].join('|'));
+  else{const four=[0,1,2,3].map(j=>U[(i*7+j*(31+i%17))%U.length]),first=[...four].sort()[0],q=['Which word comes first in a dictionary?',first,...four.filter(v=>v!==first)].join('|');if(new Set(four).size===4&&!B.eng.includes(q))B.eng.push(q)}}
+ for(const k of ['tf','gk','sci','eng','flag','capital','map','words'])B[k]=seededMix(B[k],'oe-'+k);
+ return B;
+}
+const SIZE={gk:5,sci:5,eng:5,brain:5,flag:5,capital:5,map:5,words:5,math:10,mathrush:10,tf:8};
+function localSet(k){
+ if(!SIZE[k])return null;
+ BANK||=buildBank();
+ const n=SIZE[k],total=Math.floor(BANK[k].length/n),key='oe_gz_set_'+me().id+'_'+k;
+ let i=0;try{i=(+localStorage.getItem(key)||0)%total;localStorage.setItem(key,i+1)}catch{}
+ return{set:i+1,total,q:BANK[k].slice(i*n,i*n+n)};
+}
+const CLAIM=[[74.6,32.75],[73.75,33.1],[73.4,34.4],[73.9,34.8],[73,35.5],[72.5,36.2],[73,36.7],[74.6,37.05],[75.4,36.95],[76.2,36.3],[77,35.65],[78,35.5],[78.6,36],[80.2,35.7],[80.3,35],[79.5,34.4],[78.8,33.9],[79.4,32.9],[78.7,32.6],[76.5,33],[74.6,32.75]];
+function indiaLayer(f,t,path){
+ const ind=f.find(c=>c.id==='356');if(!ind)return'';
+ const fill=t===ind?'#ea580c':'#e7ecd8',p=o=>path(o)||'';
+ return `<path d="${p(ind)}" fill="${fill}" stroke="#64748b" stroke-width=".6"/><path d="${p({type:'Polygon',coordinates:[CLAIM]})}" fill="${fill}"/><path d="${p({type:'LineString',coordinates:CLAIM.slice(0,19)})}" fill="none" stroke="#64748b" stroke-width=".6"/>`;
+}
+const fetchSet=async k=>localSet(k)||rpc('gz_next_set',{p_subject:k});
+load=async k=>{try{const r=await fetchSet(k);if(r?.q?.length){setInfo=`সেট ${r.set}/${r.total} • `;return r.q}}catch{}setInfo='';try{return await rpc('gz_questions',{p_subject:k})||[]}catch{return[]}};
+const withSet=(k,fn)=>async()=>{let q=roomQ,info='';roomQ=null;if(!q?.length){put('<p>প্রশ্ন আসছে…</p>');const g=timers;let r=null;try{r=await fetchSet(k)}catch{}if(g!==timers)return;q=r?.q;info=r?`সেট ${r.set}/${r.total}`:''}if(!q?.length)return fail();fn(q,info)};
+const score=v=>{liveMyScore=Math.max(0,v);return liveMyScore};
+function timed(list,sec,info){let n=0,s=0;const c=clock(sec,()=>end(s));const next=()=>{if(n>=list.length)return end(s);const[q,a,...w]=list[n].split('|'),o=mix([a,...w]);
+ put(c.replace(`>${sec}<`,`>${$('#gz-t')?.textContent||sec}<`)+el(`${info} • প্রশ্ন ${n+1}/${list.length} • স্কোর ${s}`,'gz-hero')+`<h3>${x(q)}</h3>`+el(o.map((v,i)=>btn(x(v),i)).join(''),'gz-two'));
+ tap(i=>{const ok=o[i]===a;s=score(s+(ok?10:-2));sfx(ok?'ok':'bad');n++;next()})};next()}
+G.math[2]=withSet('math',(q,i)=>timed(q,60,i));
+G.mathrush[2]=withSet('mathrush',(q,i)=>timed(q,45,i));
+G.geo[2]=withSet('capital',q=>ask(q,20,99,v=>end(v),score));
+G.tf=['✅','ঠিক না ভুল',withSet('tf',q=>ask(q,20,3,v=>end(v),score))];
+RG.tf='✅ ঠিক না ভুল লড়াই';RG.map='🌏 ম্যাপে দেশ চেনা লড়াই';
+G.type[2]=withSet('type',q=>{const text=q[0];let t=0;put(`<p><b>${x(text)}</b></p><textarea id="gz-in" rows="3" placeholder="এখানে টাইপ করুন" onpaste="return false"></textarea>`+btn('জমা দিন','s','gz-main'));
+ $('#gz-in').oninput=()=>t||=performance.now();
+ tap(()=>{const v=$('#gz-in').value;if(!t)return;const ok=[...v].filter((c,i)=>c===[...text][i]).length,acc=ok/Math.max([...v].length,[...text].length),wpm=ok/5/((performance.now()-t)/60000);end(wpm*acc,`${Math.round(wpm)} WPM • ${Math.round(acc*100)}% নির্ভুল`)})});
+G.picture[2]=withSet('picture',(list,info)=>{let n=0,s=0;const next=()=>{if(n>=list.length)return end(s);const[pic,a,...w]=list[n].split('|'),o=mix([a,...w]),hid=mix([0,1,2,3,4,5,6,7,8]).slice(1);let p=20,done=false;
+ put(el(`${info} • ছবি ${n+1}/${list.length} • স্কোর ${s}`,'gz-hero')+`<div class="gz-pic"><span>${x(pic)}</span>${[...Array(9).keys()].map(i=>`<i data-t="${i}" style="left:${i%3*33.33}%;top:${(i/3|0)*33.33}%;opacity:${hid.includes(i)?1:0}"></i>`).join('')}</div>`+btn('আরেকটু দেখান','m')+el(o.map((v,i)=>btn(x(v),i)).join(''),'gz-two'));
+ tap((v,b)=>{if(done)return;if(v==='m'){if(hid.length){$(`[data-t="${hid.pop()}"]`).style.opacity=0;p=Math.max(4,p-2)}return}done=true;if(o[v]===a)s=score(s+p);b.classList.add(o[v]===a?'good':'bad');n++;later(next,900)})};next()});
+G.words[2]=withSet('words',(W,info)=>{const g=Array(64).fill('');mix([0,1,2,3,4,5,6,7]).slice(0,W.length).forEach((r,i)=>{const c=rnd(9-W[i].length);[...W[i]].forEach((ch,j)=>g[r*8+c+j]=ch)});
+ g.forEach((v,i)=>g[i]=v||'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[rnd(26)]);let sel=[],found=[];const cell=i=>$(`#gz-body [data-i="${i}"]`),say=t=>$('#gz-ws').textContent=t,paint=c=>sel.forEach(i=>cell(i).style.background=c);
+ put(`<p><b>কীভাবে খেলবেন:</b> শব্দের অক্ষরগুলো বাঁ থেকে ডানে পরপর একটা একটা করে চাপুন। যেমন CAT হলে C, তারপর A, তারপর T।</p><p>${info}</p><p>${W.map(w=>`<b id="gz-w-${x(w)}" style="margin-right:10px">${x(w)}</b>`).join('')}</p>`+el(g.map((v,i)=>btn(v,i)).join(''),'gz-eight')+'<p id="gz-ws" style="font-weight:800;text-align:center">👉 যেকোনো শব্দের প্রথম অক্ষরে চাপুন</p>'+btn('💡 সাহায্য','h','gz-main'));
+ tap(i=>{if(i==='h'){const w=W.find(w=>!found.includes(w));if(!w)return;const at=[...Array(8).keys()].map(r=>r*8+g.slice(r*8,r*8+8).join('').indexOf(w)).find((p,r)=>p>=r*8);cell(at).style.outline='4px dashed #ea580c';return say(`💡 ${w} দাগ দেওয়া ঘর থেকে শুরু`)}
+  i=+i;const last=sel[sel.length-1];paint('');
+  if(sel.length&&i===last+1&&(i/8|0)===(last/8|0))sel.push(i);else sel=[i];
+  let t=sel.map(j=>g[j]).join('');if(!W.some(w=>w.startsWith(t))){sel=[i];t=g[i]}
+  if(W.includes(t)&&!found.includes(t)){found.push(t);sel.forEach(j=>{cell(j).classList.add('good');cell(j).style.outline=''});sel=[];$('#gz-w-'+t).style.textDecoration='line-through';sfx('ok');score(found.length*20);say(`✅ ${t} পেয়েছেন! (${found.length}/${W.length})`);if(found.length===W.length)later(()=>end(100),700);return}
+  paint('#f59e0b');say(W.some(w=>w.startsWith(t))?`বেছেছেন: ${t} — এবার ঠিক ডান পাশের অক্ষরটি চাপুন`:'এই অক্ষরে কোনো শব্দ শুরু হয় না, আবার চাপুন')})});
+const lib=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+let world=null;
+async function loadWorld(){if(world)return world;let err;for(const u of['https://cdn.jsdelivr.net/npm/','https://unpkg.com/']){try{await lib(u+'d3-array@3.2.4/dist/d3-array.min.js');await lib(u+'d3-geo@3.1.1/dist/d3-geo.min.js');await lib(u+'topojson-client@3.1.0/dist/topojson-client.min.js');const res=await fetch(u+'world-atlas@2.0.2/countries-50m.json');if(!res.ok)throw res.status;const j=await res.json();return world=topojson.feature(j,j.objects.countries).features}catch(e){err=e}}throw err}
+G.map=['🌏','ম্যাপে দেশ চেনা',withSet('map',async(list,info)=>{put('<p>ম্যাপ আসছে…</p>');const g=timers;let f;try{f=await loadWorld()}catch{return put('<p>ম্যাপ লোড হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।</p>')}if(g!==timers)return;let n=0,s=0;
+ const next=()=>{if(n>=list.length)return end(s);const[id,a,...w]=list[n].split('|'),o=mix([a,...w]),t=f.find(c=>c.id===id);if(!t){n++;return next()}let done=false;
+  const c=d3.geoCentroid(t),path=d3.geoPath(d3.geoOrthographic().rotate([-c[0],-c[1]]).scale(d3.geoArea(t)>.1?190:420).translate([160,140]).clipAngle(90));
+  put(el(`${info} • প্রশ্ন ${n+1}/${list.length} • স্কোর ${s}`,'gz-hero')+`<svg viewBox="0 0 320 280" style="width:100%;background:#bfe3ff;border-radius:14px">${f.map(k=>`<path d="${path(k)||''}" fill="${k===t?'#ea580c':'#e7ecd8'}" stroke="#64748b" stroke-width=".6"/>`).join('')}${indiaLayer(f,t,path)}</svg><h3>কমলা রঙের দেশটি কোনটি?</h3>`+el(o.map((v,i)=>btn(x(v),i)).join(''),'gz-two'));
+  tap((i,b)=>{if(done)return;done=true;if(o[i]===a)s=score(s+20);else b.classList.add('bad');$(`#gz-body [data-i="${o.indexOf(a)}"]`).classList.add('good');n++;later(next,1100)})};next()})];
+function rematch(code){let want=false,theirs=false;const lab=()=>want?'⏳ বন্ধুর রিম্যাচের অপেক্ষা…':theirs?'🔥 বন্ধু রিম্যাচ চায়! চাপুন':'🔁 রিম্যাচ';
+ const paint=()=>{const b=$('#gz-body [data-i="re"]');if(b)b.textContent=lab()};
+ const run=async g=>{const r=await rpc('gz_room_rematch',{p_code:code,p_want:want});if(g!==timers)return false;if(r?.next){play(r.next);return false}theirs=!!r?.theirs;paint()};
+ poll(run,1500);return{lab,go(){want=true;paint();run(timers).catch(()=>{})}}}
+function rpsRoom(r){const code=r.code,f=x(r.other||'বন্ধু'),H=['✊','✋','✌️'];let st={mine:'',theirs:'',their_count:0},key='',busy=false;
+ const win=(a,b)=>(a-b+3)%3===1;
+ const draw=()=>{const done=st.theirs.length,wait=st.mine.length>done,pts=[...st.theirs].filter((b,i)=>win(+st.mine[i],+b)).length*10;score(pts);if(done>=5)return end(pts);
+  const a=+st.mine[done-1],b=+st.theirs[done-1];
+  put(`<h3 style="background:${wait?'#ea580c':'#16a34a'};color:#fff;border-radius:14px;padding:14px;text-align:center">${wait?`⏳ ${f}-এর পালা, অপেক্ষা করুন`:'👉 আপনার পালা! একটি বেছে নিন'}</h3><p style="text-align:center">রাউন্ড ${done+1}/5 • স্কোর ${pts}</p>`+
+  `<p style="text-align:center">${wait?`আপনি দিয়েছেন ${H[+st.mine[done]]}`:st.their_count>st.mine.length?`✔️ ${f} বেছে ফেলেছে`:`${f} এখনো ভাবছে`}</p>`+
+  (done?`<p style="text-align:center">গত রাউন্ড: আপনি ${H[a]} বনাম ${H[b]} ${f} — <b>${a===b?'ড্র':win(a,b)?'আপনি জিতলেন':f+' জিতেছে'}</b></p>`:'')+
+  (wait?'':el(H.map((h,i)=>btn(h,i)).join(''),'gz-three')))};
+ const got=v=>{if(!v)return;st=v;const k=JSON.stringify(v);if(k!==key){key=k;draw()}};
+ tap(async i=>{if(busy||st.mine.length>st.theirs.length)return;busy=true;try{got(await rpc('gz_room_rps',{p_code:code,p_round:st.mine.length,p_move:+i}))}catch{toast('পাঠানো যায়নি, আবার চাপুন','error')}busy=false});
+ draw();poll(async g=>{const v=await rpc('gz_room_rps',{p_code:code});if(g!==timers)return false;got(v)},1200);
+ poll(async g=>{if(g!==timers)return false;const s=await sync(code,liveMyScore);if(s&&g===timers)showVsHud(s.other||f,liveMyScore,s.theirs,s.status)},2000)}
+const oPlay=play;
+play=function(r){roomQ=r.game.startsWith('quiz:')?null:r.questions;oPlay(r);if(r.game==='rps'){stop();cur='room';room=r.code;liveMyScore=0;rpsRoom(r)}};
+
+/* নতুন ৯টি গেম */
+{
+const cell=(t,i,s='')=>`<button type="button" data-i="${i}" style="min-width:0;width:100%;aspect-ratio:1;margin:0;padding:0;border:1px solid #94a3b8;border-radius:6px;background:#fff;color:#0f172a;font:700 17px sans-serif;${s}">${t}</button>`;
+const grid=(n,h)=>`<div style="display:grid;grid-template-columns:repeat(${n},1fr);gap:3px;max-width:420px;margin:10px auto">${h}</div>`;
+const head=t=>`<p style="text-align:center">${t}</p>`;
+const opts=a=>el(a.map((v,i)=>btn(x(v),i)).join(''),'gz-col');
+function rounds(list,view){let n=0,s=0;const next=()=>{if(n>=list.length)return end(s);const[q,a,o]=view(list[n]);let done=false;
+  put(head(`${n+1}/${list.length} • স্কোর ${s}`)+`<h3>${q}</h3>`+opts(o));
+  tap((i,b)=>{if(done)return;done=true;if(o[i]===a)s+=10;else b.classList.add('bad');b.insertAdjacentHTML('afterend',head('সঠিক: '+x(a)));n++;later(next,900)})};next()}
+const SP='মুহূর্ত,মুহুর্ত,মূহুর্ত;পিপীলিকা,পিপিলিকা,পীপিলিকা;সান্ত্বনা,সান্তনা,শান্তনা;শ্রদ্ধাঞ্জলি,শ্রদ্ধাঞ্জলী,শ্রদ্ধাঞ্জ্বলি;বুদ্ধিজীবী,বুদ্ধিজীবি,বুদ্ধিজিবী;মনীষী,মনিষী,মনীষি;দারিদ্র্য,দারিদ্র,দারিদ্য্র;উজ্জ্বল,উজ্জল,উজ্বল;Necessary,Neccessary,Necesary;Receive,Recieve,Receeve;Separate,Seperate,Separete;Definitely,Definately,Definitly;Beginning,Begining,Beggining;Occurrence,Occurence,Ocurrence'.split(';').map(s=>s.split(','));
+G.spell=['✍️','বানান ঠিক করো',()=>rounds(mix(SP).slice(0,10),w=>['সঠিক বানান কোনটি?',w[0],mix(w)])];
+const WD='SCHOOL,TEACHER,PLANET,GARDEN,WINDOW,MARKET,BRIDGE,CANDLE,DOCTOR,FARMER,ORANGE,RABBIT,PENCIL,FOREST,ISLAND,ROCKET'.split(',');
+G.scramble=['🔀','শব্দ সাজাও',()=>{BANK||=buildBank();const list=mix(BANK.words).slice(0,8);let n=0,s=0;const next=()=>{if(n>=list.length)return end(s);const w=list[n];let l=mix(w),used=[];
+  const draw=()=>{put(head(`${n+1}/8 • স্কোর ${s}`)+`<h3 style="text-align:center">${used.map(i=>l[i]).join('')||'…'}</h3>`+grid(5,l.map((c,i)=>cell(used.includes(i)?'':c,i)).join(''))+el(btn('মুছুন','c')+btn('বাদ দিন','k'),'gz-col'));
+    tap(i=>{if(i==='k'){n++;return next()}if(i==='c')used=[];else if(!used.includes(+i))used.push(+i);if(used.length===l.length){if(used.map(j=>l[j]).join('')===w){s+=10;n++;return next()}used=[]}draw()})};draw()};next()}];
+G.pairs=['🔗','জোড়া মেলাও',()=>{BANK||=buildBank();rounds(mix(['capital','gk','sci','eng'].flatMap(k=>BANK[k])).slice(0,10),l=>{const[q,a,...w]=l.split('|');return[x(q),a,mix([a,...w])]})}];
+const TL=[['পলাশির যুদ্ধ',1757],['সিপাহী বিদ্রোহ',1857],['জাতীয় কংগ্রেস প্রতিষ্ঠা',1885],['বঙ্গভঙ্গ',1905],['জালিয়ানওয়ালাবাগ',1919],['ডান্ডি অভিযান',1930],['ভারত ছাড়ো আন্দোলন',1942],['ভারতের স্বাধীনতা',1947],['সংবিধান কার্যকর',1950]];
+G.timeline=['📜','সময়রেখা সাজাও',()=>{let r=0,s=0;const next=()=>{if(r>=5)return end(s);const set=mix(TL).slice(0,4),ord=[...set].sort((a,b)=>a[1]-b[1]);let k=0,miss=0;
+  const draw=()=>{put(head(`রাউন্ড ${r+1}/5 • স্কোর ${s}`)+'<h3>পুরোনো থেকে নতুন ক্রমে চাপুন</h3>'+opts(set.map(e=>ord.indexOf(e)<k?`✅ ${e[0]} (${e[1]})`:e[0])));
+    tap((i,b)=>{const j=ord.indexOf(set[i]);if(j<k)return;if(j!==k){miss++;b.classList.add('bad');return}if(++k===4){s+=Math.max(0,20-miss*5);r++;return next()}draw()})};draw()};next()}];
+G.sudoku=['9️⃣','Sudoku',()=>{put('<h3>কোন আকার?</h3>'+opts(['৪×৪ (সহজ)','৯×৯']));tap(v=>{const b=+v?3:2,n=b*b;
+  const perm=()=>mix([...Array(b).keys()]).flatMap(g=>mix([...Array(b).keys()]).map(i=>g*b+i)),R=perm(),C=perm(),N=mix([...Array(n).keys()]);
+  const a=R.flatMap(r=>C.map(c=>N[(b*(r%b)+Math.floor(r/b)+c)%n]+1)),hide=new Set(mix([...a.keys()]).slice(0,n===4?8:40));
+  const g=a.map((v,i)=>hide.has(i)?0:v),t=Date.now();let sel=-1;
+  const bad=i=>g[i]&&g.some((v,j)=>{const r=i/n|0,c=i%n,R2=j/n|0,c2=j%n;return j!==i&&v===g[i]&&(r===R2||c===c2||((r/b|0)===(R2/b|0)&&(c/b|0)===(c2/b|0)))});
+  const draw=()=>{put(head('ঘর বেছে সংখ্যা দিন')+grid(n,g.map((v,i)=>cell(v||'',i,`background:${i===sel?'#fde68a':((i/n/b|0)+(i%n/b|0))%2?'#e2e8f0':'#fff'};color:${bad(i)?'#dc2626':hide.has(i)?'#1d4ed8':'#0f172a'}`)).join(''))+grid(5,[...Array(n+1).keys()].map(d=>cell(d||'⌫','d'+d)).join('')));
+    tap(i=>{if(i[0]==='d'){if(sel>=0)g[sel]=+i.slice(1)}else if(hide.has(+i))sel=+i;if(g.every((v,j)=>v&&!bad(j)))return end((n===4?50:200)-(Date.now()-t)/(n===4?3000:12000),'সমাধান হয়েছে!');draw()})};draw()})}];
+G.hangman=['🪢','Hangman',()=>{BANK||=buildBank();const w=BANK.words[rnd(BANK.words.length)],got=new Set();let miss=0;const draw=()=>{put(head(`ভুল সুযোগ বাকি: ${'❤️'.repeat(6-miss)}`)+`<h3 style="text-align:center;letter-spacing:6px">${[...w].map(c=>got.has(c)?c:'_').join('')}</h3>`+grid(7,[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(c=>cell(c,c,got.has(c)?'opacity:.3':'')).join('')));
+  tap(c=>{if(got.has(c))return;got.add(c);if(!w.includes(c))miss++;if([...w].every(c=>got.has(c)))return end(100-miss*10,'জিতেছেন: '+w);if(miss>=6)return end(0,'শব্দটি ছিল '+w);draw()})};draw()}];
+G.mines=['💣','Minesweeper',()=>{const N=64,open=new Set(),flag=new Set();let M=null,fm=false;
+  const near=i=>[-1,0,1].flatMap(r=>[-1,0,1].map(c=>[(i>>3)+r,i%8+c])).filter(([r,c])=>r>=0&&r<8&&c>=0&&c<8).map(([r,c])=>r*8+c);
+  const num=i=>near(i).filter(j=>M.has(j)).length;
+  const dig=i=>{if(open.has(i)||flag.has(i))return;open.add(i);if(!num(i))near(i).forEach(dig)};
+  const draw=()=>{put(head('১০টি বোমা')+grid(8,[...Array(N).keys()].map(i=>cell(open.has(i)?num(i)||'':flag.has(i)?'🚩':'',i,open.has(i)?'background:#cbd5e1':'')).join(''))+el(btn(fm?'🚩 পতাকা মোড চালু':'⛏️ খোঁড়ার মোড','f','gz-main'),'gz-col'));
+    tap(v=>{if(v==='f'){fm=!fm;return draw()}const i=+v;if(fm){if(!open.has(i))flag.has(i)?flag.delete(i):flag.add(i);return draw()}if(flag.has(i))return;
+      M||=new Set(mix([...Array(N).keys()].filter(j=>!near(i).includes(j))).slice(0,10));if(M.has(i))return end(open.size,'💥 বোমা ফেটেছে');dig(i);if(open.size>=N-10)return end(150,'জিতেছেন!');draw()})};draw()}];
+G.four=['🔴','Connect Four',()=>{const g=Array(42).fill(0);let busy=false;
+  const slot=c=>{for(let r=5;r>=0;r--)if(!g[r*7+c])return r*7+c;return-1};
+  const win=(i,p)=>[[0,1],[1,0],[1,1],[1,-1]].some(([dr,dc])=>{let n=1;for(const d of[1,-1])for(let k=1;;k++){const r=(i/7|0)+dr*k*d,c=i%7+dc*k*d;if(r<0||r>5||c<0||c>6||g[r*7+c]!==p)break;n++}return n>=4});
+  const would=(c,p)=>{const i=slot(c);if(i<0)return false;g[i]=p;const w=win(i,p);g[i]=0;return w};
+  const move=(c,p)=>{const i=slot(c);g[i]=p;draw();if(win(i,p)){busy=true;later(()=>end(p===1?100:10,p===1?'আপনি জিতলেন!':'কম্পিউটার জিতেছে'),900);return true}if(g.every(Boolean)){later(()=>end(30,'ড্র!'),900);return true}return false};
+  const draw=()=>put(head('আপনি 🔴 • কলামে চাপুন')+grid(7,g.map((v,i)=>cell(v?(v===1?'🔴':'🟡'):'',i%7)).join('')));
+  draw();tap(v=>{const c=+v;if(busy||slot(c)<0)return;if(move(c,1))return;busy=true;later(()=>{const free=mix([0,1,2,3,4,5,6]).filter(k=>slot(k)>=0);busy=false;move(free.find(k=>would(k,2))??free.find(k=>would(k,1))??free[0],2)},500)})}];
+G.dots=['⬛','Dots and Boxes',()=>{const S=9,g=Array(S*S).fill(0);let busy=false;const boxes=[];for(let r=1;r<S;r+=2)for(let c=1;c<S;c+=2)boxes.push(r*S+c);
+  const sides=i=>[i-S,i+S,i-1,i+1],cnt=i=>sides(i).filter(e=>g[e]).length,isE=i=>((i/S|0)+i%S)%2===1;
+  const score=p=>boxes.filter(b=>g[b]===p).length;
+  const draw=()=>put(head(`আপনি 🟦 ${score(1)} • কম্পিউটার 🟥 ${score(2)}`)+`<div style="display:grid;grid-template-columns:repeat(4,16px 1fr) 16px;grid-template-rows:repeat(4,16px 56px) 16px;gap:2px;max-width:340px;margin:auto">${g.map((v,i)=>{const e=isE(i),dot=!e&&(i/S|0)%2===0,col=dot?'#64748b':v===1?'#2563eb':v===2?'#dc2626':e?'#cbd5e1':'transparent';return`<button type="button" ${e?`data-i="${i}"`:''} style="min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:${col}"></button>`}).join('')}</div>`);
+  const play=(e,p)=>{g[e]=p;let got=false;for(const b of boxes)if(!g[b]&&cnt(b)===4){g[b]=p;got=true}draw();return got};
+  const over=()=>{if(boxes.every(b=>g[b])){busy=true;const a=score(1),c=score(2);later(()=>end(a*10,a>c?'আপনি জিতলেন!':a<c?'কম্পিউটার জিতেছে':'ড্র!'),900);return true}return false};
+  const ai=()=>{const free=mix([...g.keys()].filter(i=>isE(i)&&!g[i])),adj=e=>boxes.filter(b=>sides(b).includes(e));
+    const e=free.find(e=>adj(e).some(b=>cnt(b)===3))??free.find(e=>adj(e).every(b=>cnt(b)<2))??free[0];const again=play(e,2);if(over())return;if(again)later(ai,500);else busy=false};
+  draw();tap(v=>{const e=+v;if(busy||g[e])return;const again=play(e,1);if(over()||again)return;busy=true;later(ai,500)})}];
+}
+/* === oe-hub: গণিত চ্যালেঞ্জ + বিশ্ব চেনো === */
+{
+const N=R, pickW=(a,list)=>mix(uniq(list.filter(v=>String(v)!==String(a)).map(String))).slice(0,3);
+const num=(q,a)=>[q,a,[a+1,a-1,a+2,a-2,a+10,a-10]];
+const MT={
+'যোগ':()=>{const a=N(10,999),b=N(10,999);return num(`${a} + ${b} = ?`,a+b)},
+'বিয়োগ':()=>{const a=N(100,999),b=N(10,a-1);return num(`${a} − ${b} = ?`,a-b)},
+'গুণ':()=>{const a=N(3,99),b=N(3,25);return num(`${a} × ${b} = ?`,a*b)},
+'ভাগ':()=>{const a=N(2,25),b=N(3,99);return num(`${a*b} ÷ ${a} = ?`,b)},
+'শতকরা':()=>{const p=N(1,19)*5,n=N(1,100)*20;return num(`${n} এর ${p}% কত?`,n*p/100)},
+'রোমান সংখ্যা':()=>{const n=N(2,2000),w=[n+1,n-1,n+10,n+5,n+100];return N(0,1)?[roman(n)+' = ?',n,w]:[n+' রোমান সংখ্যায় কোনটি?',roman(n),w.map(roman)]},
+'বিপরীত সংখ্যা':()=>{const n=N(2,999),t=N(0,2);if(t===0){const s=N(0,1)?n:-n;return[`${s} এর যোগাত্মক বিপরীত সংখ্যা কোনটি?`,-s,[s,'1/'+n,'−1/'+n,0]]}
+ if(t===1)return[`${n} এর গুণাত্মক বিপরীত সংখ্যা কোনটি?`,'1/'+n,[-n,n,'−1/'+n,n+'/1']];
+ const m=N(102,998),r=+[...String(m)].reverse().join('');return[`${m} এর অঙ্কগুলো উল্টো করে সাজালে কত হয়?`,r,[r+1,r+10,r+100,m]]},
+'সরল অঙ্ক':()=>{const a=N(2,30),b=N(2,15),c=N(2,12),d=N(2,9),t=N(0,3);
+ return t===0?num(`${a} + ${b} × ${c} = ?`,a+b*c):t===1?num(`(${a} + ${b}) × ${c} − ${d} = ?`,(a+b)*c-d):t===2?num(`${c*d} ÷ ${d} + ${a} × ${b} = ?`,c+a*b):num(`${a*10} − [${b} + {${c} × ${d}}] = ?`,a*10-b-c*d)},
+'গ.সা.গু':()=>{const g=N(2,30),a=g*N(2,15),b=g*N(2,15);return num(`${a} ও ${b} এর গ.সা.গু কত?`,gcd(a,b))},
+'ল.সা.গু':()=>{const a=N(4,40),b=N(4,40);return num(`${a} ও ${b} এর ল.সা.গু কত?`,a*b/gcd(a,b))},
+'মৌলিক সংখ্যা':()=>{let p=N(2,500);while(!isP(p))p++;const w=[];while(w.length<5){const v=N(4,520);if(!isP(v))w.push(v)}return['কোনটি মৌলিক সংখ্যা?',p,w]}
+};
+const oldMath=G.math[2], names=Object.keys(MT);
+G.math=['➗','গণিত চ্যালেঞ্জ',()=>{if(roomQ?.length)return oldMath();
+ put('<h3>কোন অঙ্ক খেলবে?</h3>'+el(['🎲 সব মিশিয়ে',...names,'📝 গল্পের অঙ্ক'].map((t,i)=>btn(t,i)).join(''),'gz-two'));
+ tap(async i=>{if(+i>names.length){$('#gz-body').onclick=null;put('<p>প্রশ্ন আসছে…</p>');const g=timers;let l=[];try{l=await rpc('gz_questions',{p_subject:'math'})||[]}catch{}if(g!==timers)return;if(!l.length)return fail();return ask(l,10,99,v=>end(v))}const k=+i?names[i-1]:null;quizRun(fresh('mx'+i,()=>MT[k||names[rnd(names.length)]]()))()})}];
+
+/* বিশ্ব চেনো */
+const CUR={};'AFN ALL DZD AOA ARS AMD AUD AZN BSD BHD BDT BBD BYN BZD BTN BOB BAM BWP BRL BND BIF CVE KHR CAD CLP CNY COP KMF CDF CRC CUP CZK DKK DJF DOP EGP ERN SZL ETB FJD GMD GEL GHS GTQ GNF GYD HTG HNL HUF ISK INR IDR IRR IQD ILS JMD JPY JOD KZT KES KPW KRW KWD KGS LAK LBP LSL LRD LYD MKD MGA MWK MYR MVR MRU MUR MXN MDL MNT MAD MZN MMK NAD NPR NZD NIO NGN NOK OMR PKR PAB PGK PYG PEN PHP PLN QAR RON RUB RWF WST STN SAR RSD SCR SLE SGD SBD SOS ZAR SSP LKR SDG SRD SEK CHF SYP TWD TJS TZS THB TOP TTD TND TRY TMT UGX UAH AED GBP USD UYU UZS VUV VES VND YER ZMW'.split(' ').forEach(c=>CUR[c.slice(0,2)]=c);
+for(const[c,l]of Object.entries({EUR:'AD AT BE BG HR CY EE FI FR DE GR IE IT LV LT LU MT MC ME NL PT SM SK SI ES VA XK',USD:'EC SV TL FM MH PW',XOF:'BJ BF CI GW ML NE SN TG',XAF:'CM CF TD CG GQ GA',XCD:'AG DM GD KN LC VC',AUD:'KI NR TV',CHF:'LI'}))l.split(' ').forEach(k=>CUR[k]=c);
+const curName=c=>c==='GBP'?'পাউন্ড':new Intl.DisplayNames(['bn'],{type:'currency'}).of(c).split(' ').pop();
+const WT=['🏙️ দেশের রাজধানী','🔁 রাজধানী দেখে দেশ','🗺️ ম্যাপ দেখে দেশ','📍 ম্যাপ দেখে রাজধানী','💱 দেশের মুদ্রা','🚩 পতাকা দেখে দেশ'];
+G.globe=['🌍','বিশ্ব চেনো',()=>{put('<h3>কী খেলবে?</h3>'+el(['🎲 সব মিশিয়ে',...WT].map((t,i)=>btn(t,i)).join(''),'gz-col'));
+ tap(async v=>{const mode=+v-1;put('<p>প্রশ্ন আসছে…</p>');const g=timers;let f=null;try{f=await loadWorld()}catch{}if(g!==timers)return;
+  if(!f&&(mode===2||mode===3))return put('<p>ম্যাপ লোড হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।</p>');
+  const nm=new Intl.DisplayNames(['bn'],{type:'region'}),C=CC.split('|').map(s=>({cc:s.slice(0,2),id:s.slice(2,5),cap:s.slice(5),name:nm.of(s.slice(0,2))}));
+  const city=C.filter(c=>c.cap&&c.cc!=='SG'&&c.cc!=='MC'),maps=f?C.filter(c=>!TINY.includes(c.cc)&&f.some(k=>k.id===c.id)):[];
+  const pools=[city,city,maps,maps.filter(c=>city.includes(c)),C.filter(c=>CUR[c.cc]),C];
+  const K='oe_gz_globe_'+(me()?.id||'');let seen={};try{seen=JSON.parse(localStorage.getItem(K))||{}}catch{}
+  let n=0,s=0;const next=()=>{if(n===10)return end(s);
+   let m=mode;while(m<0||!pools[m].length)m=rnd(6);
+   const P=pools[m];let free=P.filter(c=>!(seen[m]||[]).includes(c.cc));if(!free.length){seen[m]=[];free=P}
+   const c=free[rnd(free.length)];(seen[m]||=[]).push(c.cc);try{localStorage.setItem(K,JSON.stringify(seen))}catch{}
+   const key=m===0||m===3?d=>d.cap:m===4?d=>curName(CUR[d.cc]):d=>d.name;
+   const a=key(c),o=mix([a,...pickW(a,P.map(key))]);
+   let q=m===0?c.name+'-এর রাজধানী কী?':m===1?c.cap+' কোন দেশের রাজধানী?':m===2?'রঙ করা দেশটির নাম কী?':m===3?'রঙ করা দেশটির রাজধানী কী?':m===4?c.name+'-এর মুদ্রার নাম কী?':'<span style="font-size:72px">'+String.fromCodePoint(...[...c.cc].map(h=>127397+h.charCodeAt(0)))+'</span><br>এটি কোন দেশের পতাকা?';
+   let map='';if(m===2||m===3){const t=f.find(k=>k.id===c.id),ce=d3.geoCentroid(t),path=d3.geoPath(d3.geoOrthographic().rotate([-ce[0],-ce[1]]).scale(d3.geoArea(t)>.1?190:420).translate([160,140]).clipAngle(90));
+    map='<svg viewBox="0 0 320 280" style="width:100%;background:#bfe3ff;border-radius:14px">'+f.map(k=>`<path d="${path(k)||''}" fill="${k===t?'#ea580c':'#e7ecd8'}" stroke="#64748b" stroke-width=".6"/>`).join('')+'</svg>'}
+   let done=false;put(el(`প্রশ্ন ${++n}/১০ • স্কোর ${s}`,'gz-hero')+map+`<h3>${q}</h3>`+el(o.map((t,i)=>btn(x(t),i)).join(''),'gz-col'));
+   tap((i,b)=>{if(done)return;done=true;if(o[i]===a){s+=10;liveMyScore=s;b.classList.add('good')}else{b.classList.add('bad');$(`#gz-body [data-i="${o.indexOf(a)}"]`).classList.add('good')}later(next,1100)})};next()})}];
+
+/* অন্য শিক্ষামূলক গেমে আরও প্রশ্ন */
+const EX={
+bop:'অনুকূল=প্রতিকূল|অল্প=বেশি|আপন=পর|আদান=প্রদান|ইচ্ছা=অনিচ্ছা|উন্নতি=অবনতি|উত্থান=পতন|কোমল=কঠোর|ক্রয়=বিক্রয়|খ্যাতি=অখ্যাতি|গ্রহণ=বর্জন|চঞ্চল=স্থির|তরল=কঠিন পদার্থ|দাতা=গ্রহীতা|নবীন=প্রবীণ|নিন্দা=প্রশংসা|প্রকাশ্য=গোপন|বন্ধন=মুক্তি|মিলন=বিরহ|সম্মান=অপমান|সুলভ=দুর্লভ|হ্রাস=বৃদ্ধি',
+bsy:'রাজা=নৃপতি|হাতি=গজ|ঘোড়া=অশ্ব|সাপ=ভুজঙ্গ|পাখি=বিহগ|গাছ=বৃক্ষ|চোখ=নয়ন|হাত=কর|বাড়ি=গৃহ|রাত=রজনী|সমুদ্র=সাগর|মেঘ=জলদ|পদ্ম=কমল|সিংহ=কেশরী|মা=জননী|বাবা=জনক',
+plu:'Woman=Women|Baby=Babies|Wolf=Wolves|Potato=Potatoes|Sheep=Sheep|Deer=Deer|Ox=Oxen|Person=People|Cactus=Cacti|Crisis=Crises|Half=Halves|Bus=Buses',
+pst:'Come=Came|Give=Gave|Know=Knew|Think=Thought|Bring=Brought|Catch=Caught|Drink=Drank|Swim=Swam|Speak=Spoke|Break=Broke|Sleep=Slept|Draw=Drew|Grow=Grew|Choose=Chose|Fall=Fell',
+unt:'দৈর্ঘ্য=মিটার|ভর=কিলোগ্রাম|সময়=সেকেন্ড|আধান=কুলম্ব|দীপন তীব্রতা=ক্যান্ডেলা|পদার্থের পরিমাণ=মোল|ধারকত্ব=ফ্যারাড|চৌম্বক ফ্লাক্স=ওয়েবার|তেজস্ক্রিয়তা=বেকেরেল',
+vit:'ভিটামিন B3=পেলেগ্রা|ভিটামিন B12=পার্নিশাস অ্যানিমিয়া|প্রোটিন=কোয়াশিওরকর|ক্যালসিয়াম=অস্টিওপোরোসিস|ফ্লোরিন=দাঁতের ক্ষয়',
+inv:'ডিনামাইট=আলফ্রেড নোবেল|রেডিও=মার্কনি|টেলিভিশন=জন লগি বেয়ার্ড|ছাপাখানা=গুটেনবার্গ|এক্স-রে=রন্টজেন|বিবর্তনবাদ=ডারউইন|পোলিও টিকা=জোনাস সল্ক|থার্মোমিটার (পারদ)=ফারেনহাইট|ডিজেল ইঞ্জিন=রুডলফ ডিজেল|ওয়ার্ল্ড ওয়াইড ওয়েব=টিম বার্নার্স-লি',
+yr:'পানিপথের প্রথম যুদ্ধ=1526|হলদিঘাটের যুদ্ধ=1576|জাতীয় কংগ্রেস প্রতিষ্ঠা=1885|ডান্ডি অভিযান=1930|প্রথম বিশ্বযুদ্ধ শুরু=1914|দ্বিতীয় বিশ্বযুদ্ধ শুরু=1939|ফরাসি বিপ্লব=1789|রুশ বিপ্লব=1917|চাঁদে প্রথম মানুষ=1969',
+ful:'HTML=HyperText Markup Language|HTTP=HyperText Transfer Protocol|WWW=World Wide Web|SSD=Solid State Drive|GPU=Graphics Processing Unit|UPS=Uninterruptible Power Supply|OS=Operating System|IP=Internet Protocol|BIOS=Basic Input Output System',
+bok:'চোখের বালি=রবীন্দ্রনাথ|কপালকুণ্ডলা=বঙ্কিমচন্দ্র|শ্রীকান্ত=শরৎচন্দ্র|ছাড়পত্র=সুকান্ত ভট্টাচার্য|পদ্মা নদীর মাঝি=মানিক বন্দ্যোপাধ্যায়|অরণ্যের অধিকার=মহাশ্বেতা দেবী|নীল দর্পণ=দীনবন্ধু মিত্র',
+yng:'Deer=Fawn|Bear=Cub|Pig=Piglet|Kangaroo=Joey|Swan=Cygnet|Goose=Gosling|Eagle=Eaglet|Butterfly=Caterpillar|Hen=Chick',
+opp:ANT.split(',').map(s=>s.replace(' ','=')).join('|'),
+chm:EL.split(',').map(s=>{const[a,b]=s.split(' ');return b+'='+a}).join('|')};
+for(const[k,,,d]of LIST){if(!EX[k])continue;
+ const f=[...new Map((d+(MORE[k]?'|'+MORE[k]:'')+'|'+EX[k]).split('|').map(s=>s.split('=')).map(v=>[v[0].toLowerCase(),v])).values()],A=f.map(v=>v[1]),B=f.map(v=>v[0]);
+ const all=f.map(([q,a])=>[q,a,A]);if(k!=='bok'&&k!=='vit')f.forEach(([q,a])=>all.push(['“'+a+'” এর সাথে কোনটি মেলে?',q,B]));
+ /* সরাসরি প্রশ্ন শেষ হলে ৪টি জোড়ার নতুন নতুন প্রশ্ন */
+ const pair=()=>{const bad=rnd(2),pick=[],used=new Set();for(const r of mix(f)){const v=r[1].toLowerCase();if(!used.has(v)){used.add(v);pick.push(r)}if(pick.length===4)break}
+  const o=pick.map(([a,v],j)=>{if((j===0)===!!bad){const w=f.filter(r=>r[1].toLowerCase()!==v.toLowerCase());v=w[rnd(w.length)][1]}return a+' – '+v});
+  return['কোন জোড়াটি '+(bad?'ভুল':'সঠিক')+'?',o[0],o.slice(1),[...o].sort().join()]};
+ G[k][2]=quizRun(fresh(k,t=>t<60?all[rnd(all.length)]:pair()))}
+/* অ্যাডমিনের যোগ করা প্রশ্ন আগে আসবে, পুরোনোগুলোও থাকবে */
+const oldLoad=load;
+load=async k=>{const base=await oldLoad(k);let db=[];try{db=await rpc('gz_questions',{p_subject:k})||[]}catch{}
+ if(!db.length)return base;const add=mix(db).slice(0,3),n=Math.max(base.length,add.length);return mix(uniq([...add,...base]).slice(0,n))};
+const HIDE=['add','sub','mul','dvd','sqr','pct','seq','bod','hcf','prm','rom','cap','cur','geo','map','mathrush'],oc=cats;
+cats=()=>{const c=oc();return{e:uniq(['math','globe',...c.e]).filter(v=>!HIDE.includes(v)),f:c.f.filter(v=>!HIDE.includes(v)&&v!=='globe'&&v!=='math')}};
+}
 })();
 </script>
 <style id="oe-studio-polish">
